@@ -1,0 +1,6 @@
+app/target/
+*.exe
+*.zip
+installer/descargalo.exe
+dist/
+!descargas/*

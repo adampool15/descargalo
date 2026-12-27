@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Descárgalo · Configuración</title>
+<link rel="icon" href="icon48.png">
+<style>
+  :root { color-scheme: dark; --bg:#0b1120; --card:#162036; --field:#1e2942; --line:#2d3a56; --text:#f1f5f9; --muted:#94a3b8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 20px; display: flex; align-items: center; gap: 10px; }
+  h1 img { width: 28px; height: 28px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 16px; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 10px 0; flex-wrap: wrap; }
+  select, input[type=text], button { font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-height: 34px; }
+  select, input[type=text] { min-width: 220px; }
+  input[type=color] { width: 56px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
+  input[type=checkbox] { width: 18px; height: 18px; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  #preview { position: relative; aspect-ratio: 16/9; border-radius: 10px; overflow: hidden; background: linear-gradient(135deg, #334155, #0f172a); }
+  #preview .bar { position: absolute; left: 10px; right: 10px; bottom: 16px; height: 4px; border-radius: 2px; background: #ffffff55; }
+  #demo { position: absolute; border: 0; font-weight: 600; font-size: 13px; background: var(--accent, #2563eb); border-radius: 8px; padding: 9px 14px; min-height: 0; white-space: nowrap; box-shadow: 0 4px 14px #0008; }
+  #demo.minimal { background: #0b1120b8; border: 1px solid var(--accent); box-shadow: none; }
+  #demo.icon { border-radius: 50%; min-width: 34px; height: 34px; padding: 0 9px; font-size: 16px; }
+  #demo.small { padding: 5px 9px; font-size: 11px; border-radius: 6px; }
+  #demo.icon.small { min-width: 28px; height: 28px; padding: 0 6px; font-size: 13px; border-radius: 50%; }
+  #demo.mini { padding: 2px 6px; font-size: 12px; border-radius: 5px; min-height: 22px; min-width: 24px; opacity: .75; }
+  .site { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding: 6px 0; }
+  kbd { background: var(--field); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; font-size: 12px; }
+</style>
+<main>
+  <h1><img src="icon48.png" alt="">Configuración de Descárgalo</h1>
+
+  <section>
+    <h2>Botón sobre los videos</h2>
+    <div id="preview" aria-label="Vista previa del botón"><button id="demo" type="button" tabindex="-1">Descargar ▾</button><div class="bar"></div></div>
+    <div class="row"><label for="button">Mostrar el botón</label><input type="checkbox" id="button"></div>
+    <div class="row"><label for="buttonPosition">Posición</label>
+      <select id="buttonPosition">
+        <option value="tl">Arriba a la izquierda (predeterminado)</option><option value="tc">Arriba al centro</option><option value="tr">Arriba a la derecha</option>
+        <option value="bl">Abajo a la izquierda</option><option value="br">Abajo a la derecha</option>
+      </select></div>
+    <div class="row"><label for="buttonSize">Tamaño</label>
+      <select id="buttonSize"><option value="normal">Normal</option><option value="small">Pequeño</option><option value="mini">Mínimo (solo una flecha)</option></select></div>
+    <div class="row"><label for="buttonStyle">Estilo</label>
+      <select id="buttonStyle"><option value="solid">Sólido</option><option value="minimal">Minimalista (transparente)</option><option value="icon">Solo icono (redondo)</option></select></div>
+    <div class="row"><label for="buttonColor">Color</label><input type="color" id="buttonColor"></div>
+    <div class="row"><label for="buttonAlways">Dejarlo siempre visible <span class="muted">(si no, aparece al pasar el ratón)</span></label><input type="checkbox" id="buttonAlways"></div>
+    <div class="row"><label for="buttonClick">Al hacer clic</label>
+      <select id="buttonClick">
+        <option value="menu">Abrir el menú de calidades</option><option value="video:">Descargar en la mejor calidad</option>
+        <option value="video:1080">Descargar en 1080p</option><option value="video:720">Descargar en 720p</option><option value="audio:mp3">Descargar en MP3</option>
+      </select></div>
+    <div class="muted">Si eliges descargar directo, el menú se abre con clic derecho sobre el botón.</div>
+  </section>
+
+  <section>
+    <h2>Sitios donde no aparece</h2>
+    <div id="sites"></div>
+    <div class="row"><input type="text" id="newSite" placeholder="ejemplo.com" aria-label="Sitio a ocultar"><button id="addSite" type="button">Agregar</button></div>
+  </section>
+
+  <section>
+    <h2>Descargas</h2>
+    <div class="row"><label for="cookies">Usar mi sesión (cookies) al descargar</label><input type="checkbox" id="cookies"></div>
+    <div class="row"><label for="youtubeCookies">Usar mi sesión también en YouTube</label><input type="checkbox" id="youtubeCookies"></div>
+    <div class="row"><label for="capture">Capturar las descargas del navegador</label><input type="checkbox" id="capture"></div>
+    <div class="row"><label for="languages">Idiomas de subtítulos</label><input type="text" id="languages"></div>
+  </section>
+
+  <section>
+    <h2>Atajos de teclado</h2>
+    <div id="keys"></div>
+    <div class="muted">Se cambian en <b>chrome://extensions/shortcuts</b> (en Brave, <b>brave://extensions/shortcuts</b>).</div>
+  </section>
+  <p class="muted" id="saved" role="status"></p>
+</main>
+<script src="options.js"></script>

@@ -1,0 +1,57 @@
+DESCARGALO 1.4
+
+INSTALACION
+1. Ejecuta Descargalo-Setup.exe. Windows mostrara "Windows protegio su PC" porque
+   el programa no esta firmado: "Mas informacion" > "Ejecutar de todas formas".
+2. Al terminar, deja marcada la opcion de instalar componentes (yt-dlp, FFmpeg, Deno).
+3. Carga la extension (una sola vez por navegador):
+   - Brave:  escribe  brave://extensions
+   - Chrome: escribe  chrome://extensions
+   - Activa "Modo de desarrollador" (arriba a la derecha).
+   - "Cargar descomprimida" y elige la carpeta:
+     %LOCALAPPDATA%\Programs\Descargalo\extension
+     (pega esa ruta en la barra del selector de carpetas)
+4. Fija el icono de Descargalo en la barra del navegador.
+5. Recarga las pestanas que ya tenias abiertas.
+
+USO
+- La aplicacion debe estar abierta (puede estar minimizada).
+- Pasa el mouse sobre un video: aparece "Descargar ▾": elige calidad de video o MP3.
+- Icono de la extension: video, audio, MP3, texto, imagenes y medios detectados.
+- Clic derecho sobre un enlace, imagen, video o audio.
+- Archivos en: Descargas\Descargalo
+
+SI ALGO FALLA
+- "Faltan componentes": menu Inicio > Descargalo > Instalar componentes.
+- Un sitio dejo de funcionar: menu Inicio > Descargalo > Actualizar yt-dlp.
+- No descarga contenido con DRM (Netflix, Spotify, etc.).
+- Si reanudas tras reiniciar, una descarga que pedia sesion puede fallar:
+  las cookies no se guardan. Vuelve a enviarla desde la pagina.
+
+DESINSTALAR
+Configuracion > Aplicaciones > Descargalo. Quita tambien la extension del navegador.
+Tus descargas no se borran.
+
+NUEVO EN 1.2
+- Historial: la lista se conserva al cerrar. Lo que quedó a medias aparece "Pausado".
+- yt-dlp se actualiza solo al abrir la aplicación y cada 24 horas (se puede desactivar).
+- Listas de reproducción: botón "Ver lista de reproducción"; marca lo que quieres.
+- Subtítulos: casilla "Subtítulos"; se guardan como .srt junto al video.
+- Recorte: escribe desde y hasta (por ejemplo 1:30 y 2:45). El corte puede variar unos segundos.
+- En grupo: pega varios enlaces, o usa "Seleccionar" en la lista.
+- Una por una: pon "Descargas simultáneas" en 1.
+
+SIN LA APLICACIÓN
+La extensión sola descarga archivos, imágenes, texto y videos directos.
+YouTube, streaming, MP3, recortes, subtítulos y listas necesitan la aplicación.
+
+NUEVO EN 1.3
+- Boton sobre los videos: se puede desactivar, mover, achicar, cambiar de estilo y color,
+  dejar siempre visible u ocultar en un sitio. Icono de Descargalo > Diseno, posicion y mas opciones.
+- Atajos: Alt+Shift+D descarga el video, Alt+Shift+M el MP3, Alt+Shift+H activa o quita el boton.
+- Aplicacion: limite de velocidad y carpetas por tipo de archivo.
+
+SI YA TENIAS BAJADOR
+El instalador quita la version anterior y conserva configuracion e historial.
+En el navegador, pulsa "Recargar" en la extension. Para dejarla en la carpeta nueva,
+quitala y cargala desde %LOCALAPPDATA%\Programs\Descargalo\extension (se pierden sus ajustes).

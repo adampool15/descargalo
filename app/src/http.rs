@@ -1,0 +1,340 @@
+//! Descarga directa con varias conexiones, reintentos y reanudación.
+use crate::job::{Chunk, Job, Request};
+use crate::util::*;
+use std::fs::{File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use url::Url;
+
+pub const CONNECTIONS: usize = 8;
+
+fn agent() -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .redirects(0) // se siguen a mano para no filtrar cookies a otro dominio
+        .timeout_connect(Duration::from_secs(20))
+        .timeout_read(Duration::from_secs(30))
+        .build()
+}
+
+pub fn cookie_header(req: &Request, url: &Url) -> String {
+    let host = url.host_str().unwrap_or("");
+    let path = url.path();
+    req.cookies
+        .iter()
+        .filter(|c| {
+            let d = c.domain.trim_start_matches('.');
+            let domain_ok = host == d || (!c.host_only && host.ends_with(&format!(".{d}")));
+            domain_ok && path.starts_with(&c.path) && (!c.secure || url.scheme() == "https")
+        })
+        .map(|c| format!("{}={}", c.name, c.value))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+fn get(agent: &ureq::Agent, req: &Request, start: &str, range: Option<(u64, u64)>) -> Result<(ureq::Response, Url), String> {
+    let mut url = Url::parse(start).map_err(|e| format!("URL no válida: {e}"))?;
+    for _ in 0..10 {
+        if !matches!(url.scheme(), "http" | "https") {
+            return Err("Solo se admiten direcciones http y https".into());
+        }
+        let mut r = agent.get(url.as_str()).set("Accept", "*/*").set("Accept-Encoding", "identity");
+        if !req.user_agent.is_empty() {
+            r = r.set("User-Agent", &req.user_agent);
+        }
+        if !req.referer.is_empty() {
+            r = r.set("Referer", &req.referer);
+        }
+        let c = cookie_header(req, &url);
+        if !c.is_empty() {
+            r = r.set("Cookie", &c);
+        }
+        if let Some((a, b)) = range {
+            r = r.set("Range", &format!("bytes={a}-{b}"));
+        }
+        let resp = match r.call() {
+            Ok(x) => x,
+            Err(ureq::Error::Status(code, _)) => return Err(format!("El servidor respondió {code}")),
+            Err(e) => return Err(format!("Error de red: {}", e.kind())),
+        };
+        if (300..400).contains(&resp.status()) {
+            let loc = resp.header("Location").ok_or("Redirección sin destino")?;
+            url = url.join(loc).map_err(|e| e.to_string())?;
+            continue;
+        }
+        return Ok((resp, url));
+    }
+    Err("Demasiadas redirecciones".into())
+}
+
+fn name_from(req: &Request, resp: &ureq::Response, url: &Url) -> String {
+    let disposition = resp.header("Content-Disposition").and_then(|d| {
+        let parts: Vec<&str> = d.split(';').map(str::trim).collect();
+        parts
+            .iter()
+            .find_map(|p| p.strip_prefix("filename*=").and_then(|v| v.split("''").nth(1)).map(percent_decode))
+            .or_else(|| parts.iter().find_map(|p| p.strip_prefix("filename=")).map(|v| v.trim_matches('"').to_string()))
+    });
+    let from_url = url
+        .path_segments()
+        .and_then(|mut s| s.next_back().map(percent_decode))
+        .filter(|s| !s.is_empty());
+    let mut name = if !req.filename.is_empty() {
+        req.filename.clone()
+    } else {
+        disposition.or(from_url).unwrap_or_else(|| "descarga".into())
+    };
+    name = sanitize(&name);
+    if Path::new(&name).extension().is_none() {
+        let ext = match resp.content_type() {
+            "image/jpeg" => "jpg",
+            "image/png" => "png",
+            "image/webp" => "webp",
+            "image/gif" => "gif",
+            "image/svg+xml" => "svg",
+            "image/avif" => "avif",
+            "video/mp4" => "mp4",
+            "video/webm" => "webm",
+            "audio/mpeg" => "mp3",
+            "audio/mp4" => "m4a",
+            "audio/ogg" => "ogg",
+            "application/pdf" => "pdf",
+            "text/plain" => "txt",
+            _ => "",
+        };
+        if !ext.is_empty() {
+            name = format!("{name}.{ext}");
+        }
+    }
+    name
+}
+
+struct Speed {
+    at: Instant,
+    bytes: u64,
+}
+
+fn tick(job: &Job, s: &mut Speed) {
+    let dt = s.at.elapsed().as_secs_f64();
+    if dt >= 0.5 {
+        let now = job.done.load(Ordering::Relaxed);
+        job.info.lock().unwrap().speed = now.saturating_sub(s.bytes) as f64 / dt;
+        s.at = Instant::now();
+        s.bytes = now;
+    }
+}
+
+/// Devuelve Ok(true) si terminó, Ok(false) si se pausó o canceló.
+pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> {
+    let agent = agent();
+    let req = &job.req;
+
+    // ¿Reanudación?
+    let (saved_path, saved_chunks) = {
+        let i = job.info.lock().unwrap();
+        (i.path.clone(), i.chunks.clone())
+    };
+    let (path, chunks, final_url) = match saved_path {
+        Some(p) if !saved_chunks.is_empty() && part_path(&p).exists() => (p, saved_chunks, req.url.clone()),
+        _ => {
+            // Algunos servidores rechazan Range: se reintenta sin él.
+            let (resp, url) = get(&agent, req, &req.url, Some((0, 0))).or_else(|_| get(&agent, req, &req.url, None))?;
+            let name = name_from(req, &resp, &url);
+            // Los grupos con carpeta propia se dejan juntos.
+            let dir = if job.by_type.load(Ordering::SeqCst) && req.folder.trim().is_empty() {
+                dir.join(crate::util::category(&name))
+            } else {
+                dir.to_path_buf()
+            };
+            std::fs::create_dir_all(&dir).map_err(|e| format!("No pude crear la carpeta: {e}"))?;
+            let path = unique_path(&dir, &name);
+            {
+                let mut i = job.info.lock().unwrap();
+                i.name = path.file_name().unwrap().to_string_lossy().into_owned();
+                i.path = Some(path.clone());
+                i.chunks.clear();
+            }
+            job.done.store(0, Ordering::SeqCst);
+            let total = (resp.status() == 206)
+                .then(|| resp.header("Content-Range").and_then(|r| r.rsplit('/').next()?.parse::<u64>().ok()))
+                .flatten()
+                .filter(|t| *t > 0);
+            match total {
+                Some(total) => {
+                    job.total.store(total, Ordering::SeqCst);
+                    let size = (total / 64).max(1 << 20);
+                    let chunks: Vec<Chunk> = (0..total.div_ceil(size))
+                        .map(|i| Chunk { pos: i * size, end: ((i + 1) * size).min(total) })
+                        .collect();
+                    let f = File::create(part_path(&path)).map_err(|e| e.to_string())?;
+                    f.set_len(total).map_err(|e| format!("Sin espacio en disco: {e}"))?;
+                    job.info.lock().unwrap().chunks = chunks.clone();
+                    (path, chunks, url.to_string())
+                }
+                None => {
+                    // Sin soporte de rangos (o archivo vacío): una sola conexión.
+                    let resp = if resp.status() == 206 { get(&agent, req, &req.url, None)?.0 } else { resp };
+                    return single(job, resp, &path, generation);
+                }
+            }
+        }
+    };
+
+    let total = job.total.load(Ordering::SeqCst);
+    let remaining: u64 = chunks.iter().map(|c| c.end - c.pos).sum();
+    job.done.store(total - remaining, Ordering::SeqCst);
+
+    let next = AtomicUsize::new(0);
+    let chunks: Vec<Mutex<Chunk>> = chunks.into_iter().map(Mutex::new).collect();
+    let error = Mutex::new(String::new());
+    let part = part_path(&path);
+    let finished = AtomicUsize::new(0);
+    let workers = CONNECTIONS.min(chunks.len());
+
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| {
+                let run = || -> Result<(), String> {
+                    let mut file = OpenOptions::new().write(true).open(&part).map_err(|e| e.to_string())?;
+                    loop {
+                        let i = next.fetch_add(1, Ordering::SeqCst);
+                        let Some(cell) = chunks.get(i) else { return Ok(()) };
+                        let mut tries = 0;
+                        loop {
+                            let c = *cell.lock().unwrap();
+                            if c.pos >= c.end || !job.alive(generation) {
+                                break;
+                            }
+                            match fetch_chunk(job, &agent, &final_url, cell, &mut file, generation) {
+                                Ok(()) => {}
+                                Err(e) => {
+                                    tries += 1;
+                                    if tries > 5 {
+                                        return Err(e);
+                                    }
+                                    std::thread::sleep(Duration::from_millis(500 * tries));
+                                }
+                            }
+                        }
+                    }
+                };
+                if let Err(e) = run() {
+                    // Si el servidor limita conexiones, los demás hilos siguen.
+                    *error.lock().unwrap() = e;
+                }
+                finished.fetch_add(1, Ordering::SeqCst);
+            });
+        }
+        let mut speed = Speed { at: Instant::now(), bytes: job.done.load(Ordering::Relaxed) };
+        while finished.load(Ordering::SeqCst) < workers {
+            std::thread::sleep(Duration::from_millis(100));
+            tick(job, &mut speed);
+        }
+    });
+
+    let mut left: Vec<Chunk> = chunks.iter().map(|c| *c.lock().unwrap()).filter(|c| c.pos < c.end).collect();
+    // Segunda pasada secuencial para lo que quedó sin hacer.
+    if !left.is_empty() && job.alive(generation) {
+        let mut file = OpenOptions::new().write(true).open(&part).map_err(|e| e.to_string())?;
+        for c in left.iter_mut() {
+            let cell = Mutex::new(*c);
+            let mut tries = 0;
+            while cell.lock().unwrap().pos < c.end && job.alive(generation) {
+                if let Err(e) = fetch_chunk(job, &agent, &final_url, &cell, &mut file, generation) {
+                    tries += 1;
+                    if tries > 3 {
+                        job.info.lock().unwrap().chunks = left.clone();
+                        return Err(e);
+                    }
+                    std::thread::sleep(Duration::from_secs(tries));
+                }
+            }
+            *c = *cell.lock().unwrap();
+        }
+        left.retain(|c| c.pos < c.end);
+    }
+    job.info.lock().unwrap().chunks = left.clone();
+    if !job.alive(generation) {
+        return Ok(false);
+    }
+    if !left.is_empty() {
+        return Err(error.into_inner().unwrap());
+    }
+    std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+fn fetch_chunk(job: &Job, agent: &ureq::Agent, url: &str, cell: &Mutex<Chunk>, file: &mut File, generation: u64) -> Result<(), String> {
+    let c = *cell.lock().unwrap();
+    let (resp, _) = get(agent, &job.req, url, Some((c.pos, c.end - 1)))?;
+    if resp.status() != 206 {
+        return Err("El servidor dejó de aceptar descargas por partes".into());
+    }
+    file.seek(SeekFrom::Start(c.pos)).map_err(|e| e.to_string())?;
+    let mut body = resp.into_reader().take(c.end - c.pos);
+    let mut buf = vec![0u8; 64 * 1024];
+    while job.alive(generation) {
+        let n = body.read(&mut buf).map_err(|e| format!("Conexión cortada: {e}"))?;
+        if n == 0 {
+            if cell.lock().unwrap().pos < c.end {
+                return Err("Conexión cortada".into());
+            }
+            break;
+        }
+        file.write_all(&buf[..n]).map_err(|e| format!("No pude escribir: {e}"))?;
+        cell.lock().unwrap().pos += n as u64;
+        job.done.fetch_add(n as u64, Ordering::Relaxed);
+        job.throttle(n);
+    }
+    Ok(())
+}
+
+fn single(job: &Job, resp: ureq::Response, path: &Path, generation: u64) -> Result<bool, String> {
+    let expected = resp.header("Content-Length").and_then(|v| v.parse::<u64>().ok());
+    job.total.store(expected.unwrap_or(0), Ordering::SeqCst);
+    let part = part_path(path);
+    let mut file = File::create(&part).map_err(|e| e.to_string())?;
+    let mut body = resp.into_reader();
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut speed = Speed { at: Instant::now(), bytes: 0 };
+    loop {
+        if !job.alive(generation) {
+            drop(file);
+            let _ = std::fs::remove_file(&part);
+            return Ok(false);
+        }
+        let n = body.read(&mut buf).map_err(|e| format!("Conexión cortada: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        file.write_all(&buf[..n]).map_err(|e| format!("No pude escribir: {e}"))?;
+        job.done.fetch_add(n as u64, Ordering::Relaxed);
+        job.throttle(n);
+        tick(job, &mut speed);
+    }
+    if expected.is_some_and(|e| e != job.done.load(Ordering::SeqCst)) {
+        return Err("La descarga quedó incompleta".into());
+    }
+    drop(file);
+    std::fs::rename(&part, path).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+/// Descarga una imagen pequeña y la reduce para mostrarla en la lista.
+pub fn thumbnail(req: &Request, url: &str) -> Option<crate::job::Thumb> {
+    let (resp, _) = get(&agent(), req, url, None).ok()?;
+    let mut data = Vec::new();
+    resp.into_reader().take(6 << 20).read_to_end(&mut data).ok()?;
+    decode(&data)
+}
+
+pub fn decode(data: &[u8]) -> Option<crate::job::Thumb> {
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(data)).with_guessed_format().ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(128 << 20);
+    reader.limits(limits);
+    let img = reader.decode().ok()?.resize_to_fill(224, 126, image::imageops::FilterType::Triangle).to_rgba8();
+    Some(std::sync::Arc::new((224, 126, img.into_raw())))
+}

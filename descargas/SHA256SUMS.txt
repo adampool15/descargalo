@@ -1,0 +1,2 @@
+be12398def7a72fc2b1bc9917e9c87a279619fa1d5c2eb4f3872ad355c09b1d2  Descargalo-Setup.exe
+02c332f7c8d54c726b65753620ea53e02e008ed6b66e999fe1700da8a55a8d74  Descargalo-Extension.zip

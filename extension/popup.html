@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: dark; --bg:#0b1120; --card:#162036; --field:#1e2942; --line:#2d3a56; --text:#f1f5f9; --muted:#94a3b8; --accent:#2563eb; --ok:#34d399; --bad:#f87171; }
+  * { box-sizing: border-box; }
+  body { width: 400px; margin: 0; padding: 14px; background: var(--bg); color: var(--text); font: 13px "Segoe UI", system-ui, sans-serif; }
+  button { font: inherit; color: inherit; background: var(--field); border: 1px solid transparent; border-radius: 8px; padding: 7px 12px; min-height: 32px; cursor: pointer; transition: background .15s, border-color .15s; }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible, summary:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+  .primary { background: var(--accent); font-weight: 600; }
+  header { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+  header img { width: 24px; height: 24px; }
+  #status { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  #status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  #status.on::before { background: var(--ok); }
+  #status.off::before { background: var(--bad); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-top: 12px; }
+  .video { display: flex; gap: 10px; }
+  .video img { width: 112px; height: 63px; border-radius: 8px; object-fit: cover; background: var(--field); flex: none; }
+  .video b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .muted { color: var(--muted); font-size: 12px; }
+  h2 { font-size: 11px; margin: 12px 0 6px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips small { color: var(--muted); margin-left: 4px; }
+  .item { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+  .item .name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .item img { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; }
+  .bar { height: 6px; border-radius: 3px; background: var(--field); overflow: hidden; margin: 5px 0 3px; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .done .bar i { background: var(--ok); }
+  .failed .bar i { background: var(--bad); }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--muted); }
+  label { display: flex; gap: 8px; margin: 8px 0; cursor: pointer; }
+  select, textarea, input:not([type=checkbox]) { font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  textarea { width: 100%; resize: vertical; }
+  .opts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+  .opts label { margin: 0; align-items: center; }
+  .opts input:not([type=checkbox]) { width: 62px; }
+  #offline { border-color: #92720f; }
+  .scroll { max-height: 220px; overflow: auto; }
+  .item input[type=checkbox] { flex: none; }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+  #msg { min-height: 16px; margin-top: 8px; font-weight: 600; }
+  [hidden] { display: none !important; }
+</style>
+<header><img src="icon48.png" alt="">Descárgalo<span id="status">Conectando...</span></header>
+
+<div class="card" id="offline" hidden>
+  <b>Modo sin aplicación</b>
+  <div class="muted">La extensión descarga archivos, imágenes, texto y videos directos. Para YouTube, streaming, MP3, recortes, subtítulos y listas, abre Descárgalo.</div>
+</div>
+
+<div class="card">
+  <div class="video">
+    <img id="thumb" alt="Miniatura del video" hidden>
+    <div><b id="title"></b><div class="muted" id="meta">Buscando datos del video...</div></div>
+  </div>
+  <div id="direct" class="opts" hidden><button class="primary" id="directBtn">Descargar video</button></div>
+  <div id="full">
+    <div class="opts">
+      <label><input type="checkbox" id="subs"> Subtítulos</label>
+      <input id="languages" aria-label="Idiomas de los subtítulos" title="Idiomas separados por comas">
+      <span class="muted">Recorte</span>
+      <input id="start" placeholder="0:00" aria-label="Recortar desde">
+      <input id="end" placeholder="final" aria-label="Recortar hasta">
+    </div>
+    <h2>Video</h2>
+    <div class="chips" id="qualities"></div>
+    <h2>Solo audio</h2>
+    <div class="chips"><button id="mp3">MP3</button><button id="audio">Audio original</button></div>
+  </div>
+</div>
+<div id="msg" role="status"></div>
+
+<div id="jobsBox" hidden>
+  <h2>Historial <span><button id="more">Ver todo</button> <button id="clear">Limpiar</button></span></h2>
+  <div id="jobs" class="scroll"></div>
+</div>
+
+<h2>De esta página</h2>
+<div class="chips"><button id="text">Guardar texto</button><button id="scan">Ver imágenes</button><button id="playlist">Ver lista de reproducción</button></div>
+
+<div id="listBox" hidden>
+  <h2 id="listTitle">Lista</h2>
+  <div class="tools">
+    <button id="listAll">Marcar todo</button><button id="listNone">Ninguno</button>
+    <select id="listFormat" aria-label="Formato de la lista">
+      <option value="video:">Mejor calidad</option><option value="video:1080">1080p</option><option value="video:720">720p</option>
+      <option value="video:480">480p</option><option value="audio:mp3">MP3</option>
+    </select>
+    <button class="primary" id="listGo">Descargar</button>
+  </div>
+  <div id="list" class="scroll"></div>
+</div>
+<div id="imagesBox" hidden>
+  <h2>Imágenes <span><button id="some">Descargar marcadas</button> <button id="all">Todas</button></span></h2>
+  <div id="images" class="scroll"></div>
+</div>
+<div id="mediaBox" hidden>
+  <h2>Medios detectados <span><button id="mediaSome">Descargar marcados</button> <button id="mediaAll">Todos</button></span></h2>
+  <div id="media" class="scroll"></div>
+</div>
+
+<details>
+  <summary>Varios enlaces a la vez</summary>
+  <textarea id="links" rows="3" placeholder="Un enlace por línea" aria-label="Enlaces"></textarea>
+  <div class="tools">
+    <select id="linksFormat" aria-label="Formato">
+      <option value="direct:">Archivo directo</option><option value="video:">Video, mejor calidad</option>
+      <option value="video:720">Video 720p</option><option value="audio:mp3">MP3</option>
+    </select>
+    <button class="primary" id="linksGo">Descargar todos</button>
+  </div>
+</details>
+<details>
+  <summary>Opciones</summary>
+  <label><input type="checkbox" id="cookies"> Usar mi sesión (cookies) al descargar</label>
+  <label><input type="checkbox" id="youtubeCookies"> Usar mi sesión también en YouTube</label>
+  <label><input type="checkbox" id="capture"> Capturar las descargas del navegador</label>
+</details>
+<div class="card">
+  <label style="margin:0 0 8px"><input type="checkbox" id="button"> Botón sobre los videos</label>
+  <label style="margin:0 0 8px" id="siteRow"><input type="checkbox" id="siteButton"> Mostrarlo en <span id="siteName">este sitio</span></label>
+  <div class="tools" style="margin:0"><button id="openOptions">Diseño, posición y más opciones</button></div>
+</div>
+<script src="popup.js"></script>

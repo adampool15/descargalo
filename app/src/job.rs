@@ -1,0 +1,147 @@
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+#[derive(Deserialize, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Cookie {
+    pub domain: String,
+    pub host_only: bool,
+    pub path: String,
+    pub secure: bool,
+    pub expiration_date: Option<f64>,
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Request {
+    /// "direct" | "video" | "audio" | "text"
+    pub kind: String,
+    pub url: String,
+    pub title: String,
+    pub filename: String,
+    pub referer: String,
+    pub user_agent: String,
+    pub quality: String,
+    #[serde(skip_serializing)]
+    pub text: String,
+    /// Miniatura que vio la extensión (og:image o póster).
+    pub thumbnail: String,
+    /// Manifiesto detectado, por si yt-dlp no entiende la página.
+    pub fallback: String,
+    /// Idiomas de subtítulos separados por comas; vacío = sin subtítulos.
+    pub subs: String,
+    /// Recorte: "1:30", "90" o "1:02:03". Vacíos = video completo.
+    pub start: String,
+    pub end: String,
+    /// Subcarpeta y número de orden (listas y grupos).
+    pub folder: String,
+    pub number: u32,
+    /// Las cookies nunca se guardan en el historial.
+    #[serde(skip_serializing)]
+    pub cookies: Vec<Cookie>,
+}
+
+pub const QUEUED: u8 = 0;
+pub const RUNNING: u8 = 1;
+pub const PAUSED: u8 = 2;
+pub const DONE: u8 = 3;
+pub const FAILED: u8 = 4;
+pub const CANCELLED: u8 = 5;
+
+#[derive(Serialize, Deserialize, Clone, Copy)]
+pub struct Chunk {
+    pub pos: u64,
+    pub end: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct Meta {
+    pub title: Option<String>,
+    pub uploader: Option<String>,
+    pub duration: Option<f64>,
+    pub height: Option<u32>,
+    pub thumbnail: Option<String>,
+}
+
+/// Miniatura ya decodificada: ancho, alto y píxeles RGBA.
+pub type Thumb = std::sync::Arc<(usize, usize, Vec<u8>)>;
+
+#[derive(Default)]
+pub struct Info {
+    pub meta: Meta,
+    pub thumb: Option<Thumb>,
+    pub name: String,
+    pub path: Option<PathBuf>,
+    pub message: String,
+    pub speed: f64,
+    /// Estado de la descarga por segmentos, para poder reanudar.
+    pub chunks: Vec<Chunk>,
+}
+
+pub struct Job {
+    pub id: u64,
+    pub req: Request,
+    pub state: AtomicU8,
+    /// Cambia en cada pausa o cancelación: los hilos viejos se retiran.
+    pub generation: AtomicU64,
+    pub done: AtomicU64,
+    pub total: AtomicU64,
+    pub info: Mutex<Info>,
+    /// Bytes por segundo permitidos; 0 = sin límite.
+    pub limit: AtomicU64,
+    /// Guardar en una subcarpeta según el tipo de archivo.
+    pub by_type: AtomicBool,
+    /// Momento en que se puede seguir leyendo sin pasar el límite.
+    slot: Mutex<Option<Instant>>,
+}
+
+impl Job {
+    pub fn new(id: u64, req: Request) -> Arc<Job> {
+        let name = if !req.filename.is_empty() {
+            req.filename.clone()
+        } else if !req.title.is_empty() {
+            req.title.clone()
+        } else {
+            req.url.clone()
+        };
+        Arc::new(Job {
+            id,
+            req,
+            state: AtomicU8::new(QUEUED),
+            generation: AtomicU64::new(0),
+            done: AtomicU64::new(0),
+            total: AtomicU64::new(0),
+            info: Mutex::new(Info { name, ..Default::default() }),
+            limit: AtomicU64::new(0),
+            by_type: AtomicBool::new(false),
+            slot: Mutex::new(None),
+        })
+    }
+    /// Frena a los hilos de una descarga para que, sumados, respeten el límite.
+    pub fn throttle(&self, bytes: usize) {
+        let limit = self.limit.load(Ordering::Relaxed);
+        if limit == 0 {
+            return;
+        }
+        let now = Instant::now();
+        let until = {
+            let mut slot = self.slot.lock().unwrap();
+            let next = slot.map_or(now, |s| s.max(now)) + Duration::from_secs_f64(bytes as f64 / limit as f64);
+            *slot = Some(next);
+            next
+        };
+        std::thread::sleep(until.saturating_duration_since(now));
+    }
+    pub fn state(&self) -> u8 {
+        self.state.load(Ordering::SeqCst)
+    }
+    pub fn alive(&self, generation: u64) -> bool {
+        self.generation.load(Ordering::SeqCst) == generation
+    }
+}

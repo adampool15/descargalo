@@ -1,0 +1,70 @@
+{
+  "manifest_version": 3,
+  "name": "Descárgalo",
+  "version": "1.4.0",
+  "description": "Descarga video, audio, imágenes y texto. Funciona sola con archivos directos; con la aplicación Descárgalo, con todo lo demás.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAknlClMKBaluuNab0uZZlFeb3j04tAOr3HzZwYoJHLpYfwI5Cjz+ok5Nm0YxermwGhnxIdlGn3vfDqs0ZeCU8hXpGZ2yiOKJL2MyMZ65RV5FJgkY5/pVOQ4i4dkG9xEo4nOMrzi7vl4dm6wiyMcqFuSNCBVRoPJtUYo/xG2Wt4rlCZJgJKGIdB6d/dOZHKLlaWL+WMzS//JYTL3ixhiSQpZNhexc46TktLzWnYUW0JYmqTNd0auKc3yPNCt9yB0TqsfzzjAbTqIeTghg71nrKzaF+GAFpqQic616jsNqmPJ75lxq9Hq+TG922W4GZLpLvHWgJb5Owj0w53Yp1LQSo7QIDAQAB",
+  "minimum_chrome_version": "111",
+  "permissions": [
+    "webRequest",
+    "storage",
+    "cookies",
+    "scripting",
+    "tabs",
+    "contextMenus",
+    "downloads",
+    "notifications"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": "icon128.png"
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "commands": {
+    "download-video": {
+      "suggested_key": {
+        "default": "Alt+Shift+D"
+      },
+      "description": "Descargar el video de la pestaña"
+    },
+    "download-mp3": {
+      "suggested_key": {
+        "default": "Alt+Shift+M"
+      },
+      "description": "Descargar el audio en MP3"
+    },
+    "toggle-button": {
+      "suggested_key": {
+        "default": "Alt+Shift+H"
+      },
+      "description": "Activar o desactivar el botón sobre los videos"
+    }
+  }
+}

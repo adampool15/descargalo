@@ -1,0 +1,311 @@
+const $ = (id) => document.getElementById(id);
+const msg = (t) => ($("msg").textContent = t);
+const bg = (m) => chrome.runtime.sendMessage(m);
+let tab;
+
+async function send(job) {
+  const r = await bg({ type: "send", job: { title: tab.title || "", referer: tab.url, ...job } });
+  msg(!r.ok ? r.error : r.browser ? "En las descargas del navegador" : "Enviado a Descárgalo");
+  if (r.ok) refresh();
+  return r.ok;
+}
+
+function row(text, job, thumb) {
+  const d = document.createElement("div");
+  d.className = "item";
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  check.setAttribute("aria-label", "Marcar " + text);
+  d.job = job;
+  d.append(check);
+  if (thumb) {
+    const img = document.createElement("img");
+    img.src = thumb;
+    d.append(img);
+  }
+  const s = document.createElement("span");
+  s.className = "name";
+  s.textContent = text;
+  s.title = text;
+  const b = document.createElement("button");
+  b.textContent = "Descargar";
+  b.onclick = () => send(job);
+  d.append(s, b);
+  return d;
+}
+
+const nameOf = (u) => decodeURIComponent(new URL(u).pathname.split("/").pop() || u).slice(0, 80);
+const safeName = (u) => { try { return nameOf(u); } catch { return u.slice(0, 80); } };
+
+async function batch(jobs) {
+  const r = await bg({ type: "batch", jobs: jobs.map((j) => ({ title: tab.title || "", referer: tab.url, ...j })) });
+  msg(!r.ok ? r.error : `Enviadas: ${r.count}${r.failed ? `. No se pudieron: ${r.failed}` : ""}`);
+  refresh();
+}
+
+/** Trabajos de las filas de una lista: las marcadas o todas. */
+const jobsIn = (id, onlyChecked) => [...$(id).children].filter((d) => !onlyChecked || d.firstChild.checked).map((d) => d.job);
+
+// Estas dos funciones se ejecutan dentro de la página.
+function findImages() {
+  const out = new Map();
+  const add = (u, w, h) => {
+    try {
+      const url = new URL(u, location.href).href;
+      if (/^https?:/.test(url) && !out.has(url)) out.set(url, { url, w, h });
+    } catch {}
+  };
+  for (const i of document.images) if (i.naturalWidth >= 100 && i.naturalHeight >= 100) add(i.currentSrc || i.src, i.naturalWidth, i.naturalHeight);
+  for (const m of document.querySelectorAll('meta[property="og:image"]')) add(m.content, 0, 0);
+  for (const v of document.querySelectorAll("video[poster]")) add(v.poster, 0, 0);
+  for (const e of document.querySelectorAll('[style*="background"]')) {
+    const m = /url\(["']?([^"')]+)/.exec(e.style.backgroundImage);
+    if (m) add(m[1], 0, 0);
+  }
+  return [...out.values()].slice(0, 300);
+}
+
+function pageText() {
+  const root = document.querySelector("article") || document.querySelector("main") || document.body;
+  const skip = "script,style,noscript,nav,aside,footer,form,button,svg,iframe,[hidden],[aria-hidden=true]";
+  const walk = (n) => {
+    if (n.nodeType === 3) return n.textContent.replace(/\s+/g, " ");
+    if (n.nodeType !== 1 || n.matches(skip)) return "";
+    if (n.tagName === "PRE") return "\n\n```\n" + n.textContent + "\n```\n\n";
+    const inner = [...n.childNodes].map(walk).join("");
+    const t = n.tagName;
+    if (/^H[1-6]$/.test(t)) return `\n\n${"#".repeat(+t[1])} ${inner.trim()}\n\n`;
+    if (t === "LI") return `\n- ${inner.trim()}`;
+    if (t === "BR") return "\n";
+    if (t === "A" && /^https?:/.test(n.href) && inner.trim()) return `[${inner.trim()}](${n.href})`;
+    if (t === "BLOCKQUOTE") return "\n\n> " + inner.trim().replace(/\n/g, "\n> ") + "\n\n";
+    if (/^(P|DIV|SECTION|ARTICLE|UL|OL|TABLE|TR|HEADER|FIGURE)$/.test(t)) return `\n\n${inner}\n\n`;
+    if (t === "TD" || t === "TH") return inner + " | ";
+    return inner;
+  };
+  const body = walk(root).replace(/[ \t]+\n/g, "\n").replace(/\n[ \t]+/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return `# ${document.title}\n\nFuente: ${location.href}\n\n${body}\n`;
+}
+
+const inPage = async (func, allFrames = false) =>
+  (await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames }, func })).map((r) => r.result);
+
+const size = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(1) + " GB" : (b / 1048576).toFixed(1) + " MB");
+const time = (s) => new Date(s * 1000).toISOString().slice(s >= 3600 ? 11 : 14, 19);
+const STATES = { queued: "En cola", running: "Descargando", paused: "Pausado", done: "Completado", failed: "Error", cancelled: "Cancelado" };
+let showAll = false;
+let appOn = false;
+
+function el(tag, className, text) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text) e.textContent = text;
+  return e;
+}
+
+async function refresh() {
+  const data = (await bg({ type: "status" })) || {};
+  const jobs = data.jobs || [];
+  setConnected(!data.offline);
+  $("jobsBox").hidden = !jobs.length;
+  $("more").hidden = jobs.length <= 4;
+  $("more").textContent = showAll ? "Ver menos" : `Ver todo (${jobs.length})`;
+  const scroll = $("jobs").scrollTop;
+  $("jobs").replaceChildren(...jobs.slice(0, showAll ? 100 : 4).map((j) => {
+    const row = el("div", `item ${j.state}`);
+    const body = el("div", "name");
+    const name = el("div", "name", j.name);
+    name.title = j.name;
+    const percent = j.state === "done" ? 100 : j.total ? Math.min(100, Math.floor((j.done / j.total) * 100)) : 0;
+    const bar = el("div", "bar");
+    const fill = el("i");
+    fill.style.width = percent + "%";
+    bar.append(fill);
+    const details = [j.label, STATES[j.state]];
+    if (j.state === "running") details.push(`${percent}%`, j.speed ? `${size(j.speed)}/s` : "");
+    if (j.state === "done" && j.total) details.push(size(j.total));
+    if (j.message) details.push(j.message);
+    body.append(name, bar, el("div", "muted", details.filter(Boolean).join(" · ")));
+    row.append(body);
+    if (j.state === "running" || j.state === "queued") {
+      const cancel = el("button", "", "Cancelar");
+      cancel.onclick = async () => { await bg({ type: "cancel", id: j.id }); refresh(); };
+      row.append(cancel);
+    }
+    return row;
+  }));
+  $("jobs").scrollTop = scroll;
+}
+
+function setConnected(on) {
+  appOn = on;
+  $("status").textContent = on ? "Conectado" : "Sin aplicación";
+  $("status").className = on ? "on" : "off";
+  $("offline").hidden = on;
+  $("full").hidden = !on;
+  $("playlist").hidden = !on;
+  $("direct").hidden = on || !$("directBtn").onclick;
+}
+
+/** El video principal de la página: miniatura y archivo, si lo hay. */
+function findVideo() {
+  const area = (v) => v.clientWidth * v.clientHeight;
+  const v = [...document.querySelectorAll("video")].sort((a, b) => area(b) - area(a))[0];
+  return {
+    hasVideo: !!v,
+    src: v?.currentSrc || "",
+    thumbnail: document.querySelector('meta[property="og:image"]')?.content || v?.poster || "",
+    duration: v && isFinite(v.duration) ? v.duration : 0,
+  };
+}
+
+/** Subtítulos y recorte elegidos en la tarjeta. */
+const extras = () => ({
+  subs: $("subs").checked ? $("languages").value : "",
+  start: $("start").value.trim(),
+  end: $("end").value.trim(),
+});
+
+function qualityButtons(info, page) {
+  const options = [["Mejor calidad", "", 0]];
+  if (info?.ok && info.qualities.length) options.push(...info.qualities.map((q) => [`${q.height}p`, String(q.height), q.size]));
+  else options.push(["1080p", "1080"], ["720p", "720"], ["480p", "480"]);
+  $("qualities").replaceChildren(...options.map(([text, quality, bytes], i) => {
+    const b = el("button", i ? "" : "primary", text);
+    if (bytes) b.append(el("small", "", `≈ ${size(bytes)}`));
+    b.onclick = () => page("video", quality);
+    return b;
+  }));
+}
+
+async function videoCard(manifest) {
+  let seen = { thumbnail: "", duration: 0, src: "" };
+  try { [seen] = await inPage(findVideo); } catch {}
+  const title = (tab.title || "").replace(/^\(\d{1,3}\+?\) /, "").replace(/ - YouTube$/, "");
+  const show = (name, thumbnail, details) => {
+    $("title").textContent = name;
+    $("meta").textContent = details.filter(Boolean).join(" · ");
+    if (/^https?:/.test(thumbnail)) { $("thumb").src = thumbnail; $("thumb").hidden = false; }
+  };
+  const host = new URL(tab.url).hostname.replace(/^www\./, "");
+  let thumbnail = seen.thumbnail;
+  const page = (kind, quality) => send({ kind, url: tab.url, quality, thumbnail, fallback: manifest?.url || "", ...extras() });
+  if (/^https?:.*\.(mp4|webm|mkv|mov)(\?|#|$)/i.test(seen.src)) {
+    $("directBtn").onclick = () => send({ kind: "video", url: seen.src, referer: tab.url });
+    $("direct").hidden = appOn;
+  }
+  show(title, thumbnail, [host, seen.duration ? time(seen.duration) : "", appOn ? "buscando calidades..." : ""]);
+  qualityButtons(null, page);
+  $("mp3").onclick = () => page("audio", "mp3");
+  $("audio").onclick = () => page("audio", "");
+  if (!appOn) return;
+
+  const info = await bg({ type: "info", job: { url: tab.url, referer: tab.url, title: tab.title || "", fallback: manifest?.url || "" } });
+  if (info?.ok) {
+    thumbnail = info.thumbnail || thumbnail;
+    show(info.title || title, thumbnail, [info.uploader, info.duration ? time(info.duration) : "", host]);
+    qualityButtons(info, page);
+  } else {
+    show(title, thumbnail, [host, seen.hasVideo || manifest ? "calidades no disponibles" : "no encontré un video aquí"]);
+  }
+}
+
+async function showPlaylist() {
+  msg("Leyendo la lista...");
+  const r = await bg({ type: "playlist", url: tab.url });
+  if (!r.ok) return msg(r.error);
+  msg("");
+  $("listTitle").textContent = `${r.title || "Lista"} (${r.entries.length})`;
+  $("list").replaceChildren(...r.entries.map((e, i) => {
+    const label = el("label", "item");
+    const check = el("input");
+    check.type = "checkbox";
+    check.checked = true;
+    const text = el("span", "name", `${i + 1}. ${e.title || e.url}`);
+    text.title = e.title || e.url;
+    label.append(check, text, el("span", "muted", e.duration ? time(e.duration) : ""));
+    label.job = { url: e.url, referer: tab.url, title: e.title || "", folder: r.title || "Lista", number: i + 1 };
+    return label;
+  }));
+  $("listBox").hidden = false;
+  const mark = (on) => { for (const c of $("list").querySelectorAll("input")) c.checked = on; };
+  $("listAll").onclick = () => mark(true);
+  $("listNone").onclick = () => mark(false);
+  $("listGo").onclick = () => {
+    const [kind, quality] = $("listFormat").value.split(":");
+    batch(jobsIn("list", true).map((j) => ({ ...j, kind, quality, subs: extras().subs })));
+  };
+}
+
+async function init() {
+  [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const s = { cookies: true, youtubeCookies: false, capture: false, button: true, languages: "es,en", subs: false };
+  Object.assign(s, await chrome.storage.local.get(s));
+  for (const id of ["cookies", "youtubeCookies", "capture", "button", "subs"]) {
+    $(id).checked = s[id];
+    $(id).onchange = () => chrome.storage.local.set({ [id]: $(id).checked });
+  }
+  $("openOptions").onclick = () => chrome.runtime.openOptionsPage();
+  const host = /^https?:/.test(tab.url) ? new URL(tab.url).hostname : "";
+  $("siteRow").hidden = !host;
+  if (host) {
+    const { blockedSites } = await chrome.storage.local.get({ blockedSites: [] });
+    $("siteName").textContent = host;
+    $("siteButton").checked = !blockedSites.includes(host);
+    $("siteButton").onchange = async () => {
+      const now = (await chrome.storage.local.get({ blockedSites: [] })).blockedSites.filter((h) => h !== host);
+      if (!$("siteButton").checked) now.push(host);
+      await chrome.storage.local.set({ blockedSites: now });
+    };
+  }
+  $("languages").value = s.languages;
+  $("languages").onchange = () => chrome.storage.local.set({ languages: $("languages").value });
+
+  const items = await bg({ type: "list", tabId: tab.id });
+  const clean = (tab.title || "video").slice(0, 120);
+  for (const [n, i] of items.entries()) {
+    const manifest = i.type === "HLS" || i.type === "DASH";
+    const ext = /\.([a-z0-9]{2,4})$/i.exec(new URL(i.url).pathname)?.[1] || (i.type === "Audio" ? "mp3" : "mp4");
+    $("media").append(row(`${i.type}${i.size ? " " + size(i.size) : ""}: ${safeName(i.url)}`, {
+      kind: manifest ? "video" : "direct",
+      url: i.url,
+      referer: i.referer || tab.url,
+      // Se guarda con el nombre de la página, no con el código del servidor.
+      filename: manifest ? "" : `${clean}${items.length > 1 ? " " + (n + 1) : ""}.${ext}`,
+    }));
+  }
+  $("mediaBox").hidden = !items.length;
+  $("mediaSome").onclick = () => batch(jobsIn("media", true));
+  $("mediaAll").onclick = () => batch(jobsIn("media", false));
+
+  $("text").onclick = async () => {
+    try {
+      const [text] = await inPage(pageText);
+      send({ kind: "text", url: tab.url, text });
+    } catch { msg("No puedo leer esta página"); }
+  };
+  $("scan").onclick = async () => {
+    try {
+      const found = new Map((await inPage(findImages, true)).flat().map((i) => [i.url, i]));
+      $("images").replaceChildren(...[...found.values()].map((i) =>
+        row(`${i.w ? `${i.w}×${i.h} ` : ""}${safeName(i.url)}`, { kind: "direct", url: i.url, title: "" }, i.url)));
+      $("imagesBox").hidden = !found.size;
+      msg(`Imágenes encontradas: ${found.size}`);
+    } catch { msg("No puedo leer esta página"); }
+  };
+  $("some").onclick = () => batch(jobsIn("images", true));
+  $("all").onclick = () => batch(jobsIn("images", false));
+  $("playlist").onclick = showPlaylist;
+  $("linksGo").onclick = () => {
+    const [kind, quality] = $("linksFormat").value.split(":");
+    const urls = $("links").value.split(/\s+/).filter((u) => /^https?:\/\//i.test(u));
+    batch(urls.map((url) => ({ kind, quality, url, title: "", referer: "" })));
+  };
+  $("more").onclick = () => { showAll = !showAll; refresh(); };
+  $("clear").onclick = async () => { await bg({ type: "clear" }); refresh(); };
+
+  await refresh();
+  setInterval(refresh, 1000);
+  if (/^https?:/.test(tab.url)) videoCard(items.find((i) => i.type === "HLS" || i.type === "DASH"));
+}
+init();

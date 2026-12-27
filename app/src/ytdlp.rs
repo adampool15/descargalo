@@ -1,0 +1,463 @@
+//! Video y audio de sitios: se delega en yt-dlp + FFmpeg.
+use crate::job::{Cookie, Job, Meta, Request};
+use crate::util::{clean_title, sanitize, section, unique_path};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+/// Busca un programa junto a la app, en PATH y en los enlaces de winget.
+pub fn find_tool(name: &str) -> Option<PathBuf> {
+    let file = if cfg!(windows) { format!("{name}.exe") } else { name.to_string() };
+    search_dirs().into_iter().map(|d| d.join(&file)).find(|p| p.is_file())
+}
+
+fn search_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(d) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) {
+        dirs.push(d);
+    }
+    if let Some(p) = std::env::var_os("PATH") {
+        dirs.extend(std::env::split_paths(&p));
+    }
+    if let Some(l) = std::env::var_os("LOCALAPPDATA") {
+        dirs.push(PathBuf::from(l).join("Microsoft").join("WinGet").join("Links"));
+    }
+    dirs
+}
+
+pub fn hidden(cmd: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd
+}
+
+fn kill_tree(pid: u32) {
+    if cfg!(windows) {
+        let _ = hidden(Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()])).output();
+    } else {
+        let _ = Command::new("kill").arg(pid.to_string()).output();
+    }
+}
+
+fn netscape(cookies: &[Cookie]) -> String {
+    let clean = |s: &str| s.replace(['\t', '\r', '\n'], "");
+    let mut out = String::from("# Netscape HTTP Cookie File\n");
+    for c in cookies {
+        let domain = if c.host_only {
+            clean(c.domain.trim_start_matches('.'))
+        } else {
+            format!(".{}", clean(c.domain.trim_start_matches('.')))
+        };
+        out.push_str(&format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            domain,
+            if c.host_only { "FALSE" } else { "TRUE" },
+            clean(&c.path),
+            if c.secure { "TRUE" } else { "FALSE" },
+            c.expiration_date.unwrap_or(0.0) as u64,
+            clean(&c.name),
+            clean(&c.value)
+        ));
+    }
+    out
+}
+
+struct TempFile(PathBuf);
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+pub fn format_args(kind: &str, quality: &str) -> Vec<String> {
+    let v: Vec<&str> = if kind == "audio" {
+        match quality {
+            "mp3" => vec!["-f", "ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "0", "--embed-thumbnail", "--convert-thumbnails", "jpg"],
+            _ => vec!["-f", "ba/b", "-x"],
+        }
+    } else {
+        vec!["-S", "res,fps,vcodec:h264,acodec:aac", "--merge-output-format", "mp4/mkv"]
+    };
+    let mut out: Vec<String> = v.into_iter().map(String::from).collect();
+    if kind != "audio" {
+        let f = match quality.parse::<u32>() {
+            Ok(h) => format!("bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/b"),
+            Err(_) => "bv*+ba/b".into(),
+        };
+        out.extend(["-f".into(), f]);
+    }
+    out
+}
+
+/// Carpeta temporal propia de cada trabajo: yt-dlp nunca toca archivos ya descargados.
+pub fn staging(dir: &Path, id: u64) -> PathBuf {
+    dir.join(".descargalo-parcial").join(id.to_string())
+}
+
+pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> {
+    let tmp = staging(dir, job.id);
+    let ok = attempt(job, &tmp, generation)?;
+    if ok {
+        publish(job, &tmp, dir)?;
+    }
+    Ok(ok)
+}
+
+const SUB_EXTENSIONS: [&str; 4] = ["srt", "vtt", "ass", "lrc"];
+
+fn is_subtitle(name: &str) -> bool {
+    Path::new(name).extension().and_then(|e| e.to_str()).is_some_and(|e| SUB_EXTENSIONS.contains(&e))
+}
+
+/// Mueve los archivos terminados a la carpeta final sin sobrescribir nada.
+/// Los subtítulos se renombran igual que su video para que el reproductor los cargue.
+fn publish(job: &Job, tmp: &Path, dir: &Path) -> Result<(), String> {
+    let mut files: Vec<(String, u64)> = std::fs::read_dir(tmp)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .filter(|e| e.path().is_file())
+        .map(|e| (e.file_name().to_string_lossy().into_owned(), e.metadata().map(|m| m.len()).unwrap_or(0)))
+        .filter(|(n, _)| !n.ends_with(".part") && !n.ends_with(".ytdl"))
+        .collect();
+    files.sort_by_key(|(n, len)| (is_subtitle(n), std::cmp::Reverse(*len)));
+    let (main, size) = files.first().filter(|(n, _)| !is_subtitle(n)).cloned().ok_or("yt-dlp no generó ningún archivo")?;
+    let stem = |p: &Path| p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let old_stem = stem(Path::new(&main));
+    let path = unique_path(dir, &main);
+    let new_stem = stem(&path);
+    let mut subtitles = 0;
+    for (i, (name, _)) in files.iter().enumerate() {
+        let to = if i == 0 {
+            path.clone()
+        } else if is_subtitle(name) {
+            subtitles += 1;
+            let suffix = name.strip_prefix(&old_stem).map(str::to_string).unwrap_or_else(|| format!(".{name}"));
+            unique_path(dir, &format!("{new_stem}{suffix}"))
+        } else {
+            continue;
+        };
+        std::fs::rename(tmp.join(name), &to).map_err(|e| format!("No pude mover el archivo: {e}"))?;
+    }
+    let mut i = job.info.lock().unwrap();
+    i.name = path.file_name().unwrap().to_string_lossy().into_owned();
+    job.done.store(size, Ordering::SeqCst);
+    job.total.store(size, Ordering::SeqCst);
+    i.path = Some(path);
+    i.message = match (job.req.subs.is_empty(), subtitles) {
+        (true, _) => String::new(),
+        (false, 0) => "El sitio no entregó subtítulos en esos idiomas".into(),
+        (false, n) => format!("Subtítulos guardados: {n}"),
+    };
+    drop(i);
+    let _ = std::fs::remove_dir_all(tmp);
+    if let Some(parent) = tmp.parent() {
+        let _ = std::fs::remove_dir(parent); // solo si quedó vacía
+    }
+    Ok(())
+}
+
+fn attempt(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> {
+    let with_fallback = |subs: bool| match run(job, dir, generation, &job.req.url, false, subs) {
+        Err(e) if !job.req.fallback.is_empty() && job.alive(generation) => {
+            job.info.lock().unwrap().message = "Probando con el video detectado...".into();
+            run(job, dir, generation, &job.req.fallback, true, subs).map_err(|_| e)
+        }
+        r => r,
+    };
+    match with_fallback(true) {
+        // Si lo único que falla son los subtítulos, el video se descarga igual.
+        Err(e) if !job.req.subs.is_empty() && e.to_ascii_lowercase().contains("subtitle") && job.alive(generation) => with_fallback(false),
+        r => r,
+    }
+}
+
+/// Idiomas pedidos, con las variantes habituales de los sitios.
+fn sub_languages(list: &str) -> String {
+    let mut out = Vec::new();
+    for lang in list.split(',').map(str::trim).filter(|l| !l.is_empty() && l.len() <= 8 && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')) {
+        out.push(lang.to_string());
+        out.push(format!("{lang}-orig"));
+        match lang {
+            "es" => out.extend(["es-419".to_string(), "es-ES".to_string()]),
+            "en" => out.push("en-US".to_string()),
+            _ => {}
+        }
+    }
+    out.join(",")
+}
+
+fn base_command(ytdlp: &Path) -> Command {
+    let mut cmd = tool_command(ytdlp);
+    cmd.args(["--no-playlist", "--playlist-items", "1"]);
+    cmd
+}
+
+fn tool_command(ytdlp: &Path) -> Command {
+    let mut cmd = Command::new(ytdlp);
+    cmd.args(["--ignore-config", "--encoding", "utf-8"]);
+    if let Some(ff) = find_tool("ffmpeg").and_then(|p| p.parent().map(Path::to_path_buf)) {
+        cmd.arg("--ffmpeg-location").arg(ff);
+    }
+    if let Ok(path) = std::env::join_paths(search_dirs()) {
+        cmd.env("PATH", path);
+    }
+    cmd
+}
+
+/// Agrega referer, navegador y cookies. El archivo de cookies se borra al soltar el resultado.
+fn add_session(cmd: &mut Command, req: &Request, tag: &str) -> Result<Option<TempFile>, String> {
+    if !req.referer.is_empty() {
+        cmd.args(["--referer", &req.referer]);
+    }
+    if !req.user_agent.is_empty() {
+        cmd.args(["--user-agent", &req.user_agent]);
+    }
+    if req.cookies.is_empty() {
+        return Ok(None);
+    }
+    let p = std::env::temp_dir().join(format!("descargalo-{}-{tag}.txt", std::process::id()));
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+    opts.open(&p)
+        .and_then(|mut f| f.write_all(netscape(&req.cookies).as_bytes()))
+        .map_err(|e| e.to_string())?;
+    cmd.arg("--cookies").arg(&p);
+    Ok(Some(TempFile(p)))
+}
+
+/// Ejecuta `yt-dlp -J` con límite de tiempo y devuelve su JSON.
+fn read_json(req: &Request, list: bool) -> Result<serde_json::Value, String> {
+    let ytdlp = find_tool("yt-dlp").ok_or("Falta yt-dlp")?;
+    if !(req.url.starts_with("http://") || req.url.starts_with("https://")) {
+        return Err("Dirección no válida".into());
+    }
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let tag = format!("info{}", NEXT.fetch_add(1, Ordering::SeqCst));
+    let mut cmd = if list {
+        let mut c = tool_command(&ytdlp);
+        c.args(["--yes-playlist", "--flat-playlist", "--playlist-end", "300"]);
+        c
+    } else {
+        base_command(&ytdlp)
+    };
+    cmd.args(["-J", "--socket-timeout", "15"]);
+    let _cookie_file = add_session(&mut cmd, req, &tag)?;
+    cmd.arg("--").arg(&req.url).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let mut child = hidden(&mut cmd).spawn().map_err(|e| e.to_string())?;
+    let mut stdout = child.stdout.take().unwrap();
+    let reader = std::thread::spawn(move || {
+        let mut data = Vec::new();
+        let _ = stdout.by_ref().take(32 << 20).read_to_end(&mut data);
+        data
+    });
+    let start = std::time::Instant::now();
+    while child.try_wait().map_err(|e| e.to_string())?.is_none() {
+        if start.elapsed() > Duration::from_secs(45) {
+            kill_tree(child.id());
+            let _ = child.kill();
+            return Err("El sitio tardó demasiado".into());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let data = reader.join().map_err(|_| "Error interno")?;
+    let json: serde_json::Value = serde_json::from_slice(&data).map_err(|_| "No pude leer los datos de este video")?;
+    // Cuando falla, `-J` escribe "null".
+    if !json.is_object() {
+        return Err("No pude leer los datos de este video".into());
+    }
+    Ok(json)
+}
+
+/// Consulta título, duración y calidades disponibles sin descargar.
+pub fn probe(req: &Request) -> Result<serde_json::Value, String> {
+    Ok(summarize(&read_json(req, false)?))
+}
+
+/// Elementos de una lista de reproducción (máximo 300).
+pub fn playlist(req: &Request) -> Result<serde_json::Value, String> {
+    let json = read_json(req, true)?;
+    let entries: Vec<_> = json["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| {
+            let url = [&e["url"], &e["webpage_url"]].into_iter().filter_map(|u| u.as_str()).find(|u| u.starts_with("http"))?;
+            Some(serde_json::json!({ "url": url, "title": e["title"], "duration": e["duration"] }))
+        })
+        .collect();
+    if entries.is_empty() {
+        return Err("Esa dirección no es una lista de reproducción".into());
+    }
+    Ok(serde_json::json!({ "title": json["title"], "entries": entries }))
+}
+
+fn summarize(json: &serde_json::Value) -> serde_json::Value {
+    let v = json["entries"].get(0).unwrap_or(json);
+    let duration = v["duration"].as_f64();
+    let size = |f: &serde_json::Value| -> f64 {
+        f["filesize"]
+            .as_f64()
+            .or_else(|| f["filesize_approx"].as_f64())
+            .or_else(|| Some(f["tbr"].as_f64()? * 125.0 * duration?))
+            .unwrap_or(0.0)
+    };
+    let formats = v["formats"].as_array().cloned().unwrap_or_default();
+    let audio = formats
+        .iter()
+        .filter(|f| f["vcodec"] == "none" && f["acodec"] != "none")
+        .map(size)
+        .fold(0.0, f64::max);
+    let mut heights = std::collections::BTreeMap::<u64, f64>::new();
+    for f in formats.iter().filter(|f| f["vcodec"] != "none") {
+        if let Some(h) = f["height"].as_u64().filter(|h| *h >= 144) {
+            let extra = if f["acodec"] == "none" { audio } else { 0.0 };
+            let total = size(f);
+            let best = heights.entry(h).or_default();
+            *best = best.max(if total > 0.0 { total + extra } else { 0.0 });
+        }
+    }
+    serde_json::json!({
+        "title": v["title"],
+        "uploader": v["uploader"],
+        "duration": duration,
+        "thumbnail": v["thumbnail"],
+        "qualities": heights.iter().rev().map(|(h, s)| serde_json::json!({ "height": h, "size": s })).collect::<Vec<_>>(),
+    })
+}
+
+fn run(job: &Job, dir: &Path, generation: u64, url: &str, is_fallback: bool, subs: bool) -> Result<bool, String> {
+    let ytdlp = find_tool("yt-dlp").ok_or("Falta yt-dlp. Ejecuta 'Instalar componentes' desde el menú Inicio")?;
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("Solo se admiten direcciones http y https".into());
+    }
+    std::fs::create_dir_all(dir).map_err(|e| format!("No pude crear la carpeta: {e}"))?;
+    let req = &job.req;
+    // Con manifiestos y archivos sueltos el nombre útil es el de la página, no "master" o un código.
+    let path = url.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase();
+    let raw = [".m3u8", ".mpd", ".mp4", ".webm", ".mkv", ".mov", ".m4a", ".mp3"].iter().any(|e| path.ends_with(e));
+    let title = clean_title(&req.title);
+    let mut base = if (raw || is_fallback) && !title.is_empty() {
+        sanitize(&title).replace('%', "%%")
+    } else {
+        "%(title).150B".to_string()
+    };
+    if req.number > 0 {
+        base = format!("{:02} - {base}", req.number);
+    }
+    // El video lleva la calidad en el nombre: "Título [1080p].mp4".
+    let quality = if req.kind == "audio" { "" } else { "%(height& [{}p]|)s" };
+    let cut = section(&req.start, &req.end)?;
+    let clock = |s: f64| format!("{}m{:02}s", s as u64 / 60, s as u64 % 60);
+    let trimmed = cut.map(|(a, b)| format!(" (recorte {}-{})", clock(a), b.map(clock).unwrap_or_else(|| "final".into()))).unwrap_or_default();
+    let template = format!("{base}{quality}{trimmed}.%(ext)s");
+
+    let mut cmd = base_command(&ytdlp);
+    cmd.args(["--newline", "--progress", "--no-simulate", "--windows-filenames", "--embed-metadata", "--no-mtime"])
+        .args(["-N", "8", "--retries", "10", "--fragment-retries", "10"])
+        .args(["--progress-template", "download:BJP|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s"])
+        .args(["--print", "before_dl:BJM|%(.{title,uploader,duration,height,thumbnail})j"])
+        .args(format_args(&req.kind, &req.quality))
+        .arg("-P")
+        .arg(dir)
+        .args(["-o", &template]);
+    let limit = job.limit.load(Ordering::SeqCst);
+    if limit > 0 {
+        cmd.args(["--limit-rate", &limit.to_string()]);
+    }
+    if let Some((a, b)) = cut {
+        let end = b.map(|b| b.to_string()).unwrap_or_else(|| "inf".into());
+        cmd.args(["--download-sections", &format!("*{a}-{end}")]);
+        job.info.lock().unwrap().message = "Recortando el fragmento...".into();
+    }
+    let langs = sub_languages(&req.subs);
+    if subs && !langs.is_empty() {
+        cmd.args(["--write-subs", "--write-auto-subs", "--sub-langs", &langs, "--convert-subs", "srt"]);
+    }
+    let _cookie_file = add_session(&mut cmd, req, &format!("{}", job.id))?;
+    cmd.arg("--").arg(url).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+
+    let mut child = hidden(&mut cmd).spawn().map_err(|e| format!("No pude iniciar yt-dlp: {e}"))?;
+    let stdout = child.stdout.take().unwrap();
+    let stderr = child.stderr.take().unwrap();
+
+    std::thread::scope(|s| {
+        let out = s.spawn(move || each_line(stdout, |l| parse_line(job, l, generation)));
+        let err = s.spawn(move || {
+            let mut last = String::new();
+            each_line(stderr, |l| {
+                if l.starts_with("ERROR") {
+                    last = l.to_string();
+                }
+            });
+            last
+        });
+        let status = loop {
+            if !job.alive(generation) {
+                kill_tree(child.id());
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+            match child.try_wait() {
+                Ok(Some(st)) => break Some(st),
+                Ok(None) => std::thread::sleep(Duration::from_millis(150)),
+                Err(_) => break None,
+            }
+        };
+        let _ = out.join();
+        let last = err.join().unwrap_or_default();
+        match status {
+            None => Ok(false),
+            Some(st) if st.success() => Ok(true),
+            Some(_) if last.is_empty() => Err("yt-dlp falló sin explicar por qué".into()),
+            Some(_) => Err(last),
+        }
+    })
+}
+
+fn each_line(r: impl Read, mut f: impl FnMut(&str)) {
+    let mut reader = BufReader::new(r);
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        match reader.read_until(b'\n', &mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => f(String::from_utf8_lossy(&buf).trim_end()),
+        }
+    }
+}
+
+fn parse_line(job: &Job, line: &str, generation: u64) {
+    if !job.alive(generation) {
+        return;
+    }
+    if let Some(rest) = line.strip_prefix("BJP|") {
+        let v: Vec<f64> = rest.split('|').map(|x| x.parse().unwrap_or(0.0)).collect();
+        if v.len() == 4 {
+            job.done.store(v[0] as u64, Ordering::SeqCst);
+            job.total.store(if v[1] > 0.0 { v[1] } else { v[2] } as u64, Ordering::SeqCst);
+            let mut i = job.info.lock().unwrap();
+            i.speed = v[3];
+            i.message.clear();
+        }
+    } else if let Some(json) = line.strip_prefix("BJM|") {
+        if let Ok(meta) = serde_json::from_str::<Meta>(json) {
+            let mut i = job.info.lock().unwrap();
+            if let Some(t) = &meta.title {
+                i.name = t.clone();
+            }
+            i.meta = meta;
+        }
+    } else if line.starts_with("[download] Destination") && !job.req.start.is_empty() {
+        job.info.lock().unwrap().message = "Recortando el fragmento...".into();
+    } else if line.starts_with("[Merger]") || line.starts_with("[ExtractAudio]") {
+        job.info.lock().unwrap().message = "Uniendo y convirtiendo...".into();
+    }
+}
