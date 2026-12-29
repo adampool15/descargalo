@@ -3,7 +3,7 @@
 ## Alcance
 Se clonaron diez proyectos y se buscaron sus funciones en el código, con lectura dirigida de sus README y archivos clave. No es una revisión línea por línea de esos proyectos ni se ejecutaron. El código de Descárgalo sí se revisó completo en la aplicación y en la lógica de la extensión.
 
-**Licencias.** GPL-3.0 es copyleft: quien distribuya una versión modificada debe publicar su código con la misma licencia. MIT es permisiva: cualquiera puede reutilizar el código, incluso en un producto cerrado, si conserva el aviso de autoría. Descárgalo usa MIT por ser la opción más simple y abierta al reutilizarlo; el autor puede cambiarla en versiones futuras. Por eso de los proyectos GPL se toman ideas, nunca código.
+**Licencias.** GPL-3.0 es copyleft: quien distribuya una versión modificada debe publicar su código con la misma licencia. MIT es permisiva: cualquiera puede reutilizar el código, incluso en un producto cerrado, si conserva el aviso de autoría. Muchos gestores de descargas usan GPL-3.0 para que las mejoras de terceros sigan siendo públicas. Desde la 1.7.0 Descárgalo usa GPL-3.0; las versiones hasta la 1.6.0 conservan la licencia MIT. Hasta ahora solo se han tomado ideas de otros proyectos, no código.
 
 ## Alternativas
 
@@ -18,6 +18,7 @@ Se clonaron diez proyectos y se buscaron sus funciones en el código, con lectur
 | [Motrix Next](https://github.com/AnInsomniacy/motrix-next) | Tauri | MIT | Interfaz moderna y checksum |
 | [Surge](https://github.com/surge-downloader/Surge) | Go | MIT | Terminal, reparto dinámico de segmentos, espejos |
 | [XDM](https://github.com/subhra74/xdm) | Kotlin y Java | GPL-3.0 | Checksum, renovar enlaces vencidos |
+| [Maglev](https://github.com/Kaos599/Maglev) | React Native, Kotlin, Rust (solo Android) | GPL-3.0 | Torrents, enlaces de Drive y MediaFire, navegador con bloqueo de anuncios, decisiones ante duplicados, reglas de Wi-Fi y carga |
 | [Prism](https://github.com/FortoGraphy/prism-download-manager) | Rust | MIT | Extensión en la tienda de Chrome y en Firefox, FTP, HLS, DASH, torrents, MCP, CLI, envío por red local, procedencia Sigstore |
 
 ## Lo que se corrigió en 1.5.0
@@ -45,12 +46,16 @@ Fuentes: blogs comparativos, AlternativeTo, incidencias de GitHub, reseñas de e
 | Portapapeles y verificación de huella | Hecho en 1.6.0 |
 | Botón sobre el video como IDM | Ya existía |
 | Firefox | Pendiente |
-| Vigilar un hilo de foro y bajar lo nuevo | Pendiente |
-| Ver el contenido de un ZIP antes de bajarlo | Pendiente |
-| Control desde el teléfono | No previsto |
+| Vigilar un hilo de foro y bajar lo nuevo | Hecho en 1.7.0 |
+| Ver el contenido de un ZIP antes de bajarlo | Hecho en 1.7.0 |
+| Control desde el teléfono | Hecho en 1.7.0, solo en la red local |
+| Convertir formatos | Hecho en 1.7.0 |
 
 ## Implementado en 1.6.0
 Lote, programador, acción al terminar, aviso, verificación SHA-256, cambio de enlace, portapapeles, MCP, autoría y firma de procedencia.
+
+## Implementado en 1.7.0
+Vista de ZIP, hilos vigilados, conversión de formatos, control desde el teléfono, icono en la bandeja, cookies cifradas y cambio a GPL-3.0.
 
 ## Lo que sigue pendiente
 
@@ -58,8 +63,8 @@ Lote, programador, acción al terminar, aviso, verificación SHA-256, cambio de 
 |---|---|---|
 | 1 | Pruebas en Windows, Mac, Brave, YouTube y sitios reales | Solo se probó en Linux |
 | 1 | Certificado de Windows y notarización en Mac | Cuestan dinero o requieren solicitud y verificación de identidad |
-| 2 | Icono en la bandeja | Sin un Windows real para probar, hay riesgo de dejar la ventana inaccesible |
-| 2 | Cookies que sobrevivan a un reinicio | Exige guardarlas cifradas |
+| 2 | Ideas de Maglev: enlaces de nubes, qué hacer con duplicados, seguir archivos ya empezados, revisar espacio libre, copia de seguridad de ajustes | Útiles en escritorio, sin código reutilizable |
+| 3 | Buscar subtítulos, carpetas favoritas, fuentes RSS | Beneficio menor |
 | 3 | Firefox e interfaz en inglés | No se pudo probar en Firefox |
 | 3 | Reparto dinámico de segmentos y espejos | Esfuerzo medio, beneficio según el servidor |
 | No recomendado | Torrents, FTP y eD2k | Alto esfuerzo y cambia el propósito |
@@ -68,4 +73,6 @@ Lote, programador, acción al terminar, aviso, verificación SHA-256, cambio de 
 - Cualquier programa de tu propio equipo puede hablar con el puerto local si imita el origen de la extensión.
 - La extensión pide acceso a todos los sitios y a las cookies. Es necesario para detectar video y descargar con tu sesión.
 - Con MCP activado, la comprobación de dirección pública no cubre las redirecciones de videos (yt-dlp) ni un DNS que cambie entre la comprobación y la conexión.
+- El control desde el teléfono usa HTTP sin cifrar. Las órdenes van firmadas y no se repiten, pero quien espíe tu red puede ver nombres y enlaces, y quien pueda alterar el tráfico podría cambiar la página. Viene desactivado.
+- La clave que cifra las cookies protege frente a copias del archivo, no frente a programas que ya se ejecutan con tu usuario.
 - Los instaladores tienen firma de procedencia, no certificado de Windows ni de Apple.

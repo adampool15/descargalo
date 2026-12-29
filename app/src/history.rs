@@ -20,6 +20,9 @@ struct Saved {
     meta: Meta,
     chunks: Vec<Chunk>,
     validator: String,
+    /// Cookies cifradas de una descarga sin terminar.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    secret: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -35,14 +38,25 @@ fn path() -> PathBuf {
 
 /// Lo que quedó a medias vuelve como "Pausado" para que la persona decida reanudarlo.
 pub fn load() -> (Vec<Arc<Job>>, u64) {
-    let file: File = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    load_from(&path())
+}
+
+fn load_from(source: &std::path::Path) -> (Vec<Arc<Job>>, u64) {
+    let file: File = std::fs::read(source).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let mut next = file.next.max(1);
     let jobs = file
         .jobs
         .into_iter()
         .map(|s| {
             next = next.max(s.id + 1);
-            let job = Job::new(s.id, s.req);
+            let mut req = s.req;
+            if let Some(plain) = s.secret.as_deref().and_then(crate::vault::open) {
+                req.cookies = serde_json::from_slice(&plain).unwrap_or_default();
+            }
+            let job = Job::new(s.id, req);
+            if let Some(secret) = s.secret {
+                let _ = job.sealed.set(Some(secret));
+            }
             let state = if matches!(s.state, QUEUED | RUNNING) || s.state > CANCELLED { PAUSED } else { s.state };
             job.state.store(state, Ordering::SeqCst);
             job.done.store(s.done, Ordering::SeqCst);
@@ -60,8 +74,12 @@ pub fn load() -> (Vec<Arc<Job>>, u64) {
     (jobs.into_iter().map(|(j, _)| j).collect(), next)
 }
 
-pub fn save(jobs: &[Arc<Job>], next: u64) {
-    static LAST: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+pub fn save(jobs: &[Arc<Job>], next: u64, remember: bool) {
+    save_to(&path(), jobs, next, remember)
+}
+
+fn save_to(target: &std::path::Path, jobs: &[Arc<Job>], next: u64, remember: bool) {
+    static LAST: Mutex<(PathBuf, Vec<u8>)> = Mutex::new((PathBuf::new(), Vec::new()));
     let file = File {
         next,
         jobs: jobs
@@ -80,24 +98,35 @@ pub fn save(jobs: &[Arc<Job>], next: u64) {
                     meta: i.meta.clone(),
                     chunks: i.chunks.clone(),
                     validator: i.validator.clone(),
+                    secret: (remember && !matches!(j.state(), DONE | CANCELLED) && !j.req.cookies.is_empty())
+                        .then(|| j.sealed.get_or_init(|| serde_json::to_vec(&j.req.cookies).ok().and_then(|c| crate::vault::seal(&c))).clone())
+                        .flatten(),
                 }
             })
             .collect(),
     };
     let Ok(data) = serde_json::to_vec(&file) else { return };
     let mut last = LAST.lock().unwrap();
-    if *last == data {
+    if last.0 == target && last.1 == data && target.exists() {
         return;
     }
-    let target = path();
     let temporary = target.with_extension("tmp");
     if let Some(d) = target.parent() {
         let _ = std::fs::create_dir_all(d);
     }
     // Escribir aparte y renombrar evita un historial cortado si se apaga el equipo.
-    if std::fs::write(&temporary, &data).is_ok() && std::fs::rename(&temporary, &target).is_ok() {
-        *last = data;
+    if write_private(&temporary, &data) && std::fs::rename(&temporary, target).is_ok() {
+        *last = (target.to_path_buf(), data);
     }
+}
+
+/// El historial lleva enlaces y rutas: en Mac y Linux solo lo lee su dueño.
+pub fn write_private(path: &std::path::Path, data: &[u8]) -> bool {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path).and_then(|mut f| std::io::Write::write_all(&mut f, data)).is_ok()
 }
 
 pub fn autosave(manager: Arc<Manager>) {
@@ -105,4 +134,33 @@ pub fn autosave(manager: Arc<Manager>) {
         std::thread::sleep(std::time::Duration::from_secs(1));
         manager.save_history();
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::job::Cookie;
+
+    #[test]
+    fn las_cookies_vuelven_tras_reiniciar_y_nunca_en_claro() {
+        crate::test_env();
+        let file = std::env::temp_dir().join(format!("dl-hist-{}.json", std::process::id()));
+        let job = |id, state| {
+            let cookie = Cookie { name: "sid".into(), value: "SECRETO-987".into(), domain: "a.example".into(), ..Default::default() };
+            let j = Job::new(id, Request { kind: "direct".into(), url: "https://a.example/f.zip".into(), cookies: vec![cookie], ..Default::default() });
+            j.state.store(state, Ordering::SeqCst);
+            j
+        };
+        let jobs = [job(1, PAUSED), job(2, DONE), job(3, CANCELLED)];
+        save_to(&file, &jobs, 4, true);
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(!text.contains("SECRETO"));
+        assert_eq!(text.matches("\"secret\":\"").count(), 1, "solo lo que falta por terminar");
+        let (loaded, _) = load_from(&file);
+        assert_eq!(loaded[0].req.cookies[0].value, "SECRETO-987");
+        assert!(loaded[1].req.cookies.is_empty());
+        save_to(&file, &jobs, 4, false);
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("\"secret\":\""));
+        std::fs::remove_file(file).unwrap();
+    }
 }

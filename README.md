@@ -8,11 +8,11 @@
 Aplicación en Rust para Windows y macOS, con extensión para Brave y Chrome.
 Sin anuncios, sin cuentas y sin telemetría.
 
-![Versión](https://img.shields.io/badge/versión-1.6.0-2563eb)
+![Versión](https://img.shields.io/badge/versión-1.7.0-2563eb)
 ![Plataforma](https://img.shields.io/badge/Windows%2010%2F11-·%20macOS%2011%2B-0ea5e9)
 [![Compilación](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml/badge.svg)](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml)
 ![Rust](https://img.shields.io/badge/Rust-egui-dea584)
-![Licencia](https://img.shields.io/badge/licencia-MIT-22c55e)
+![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-22c55e)
 
 [**Windows**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-Setup.exe) · [**macOS**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-macOS.dmg) · [**Extensión**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-Extension.zip)
 
@@ -37,6 +37,24 @@ Sin anuncios, sin cuentas y sin telemetría.
 - Verificación SHA-256 y aviso de enlaces copiados (desactivado de fábrica).
 - **Servidor MCP** para agentes de IA (desactivado de fábrica).
 - Actualización automática de yt-dlp.
+- **Contenido de un ZIP** antes de bajarlo.
+- **Hilos vigilados:** baja lo nuevo de un foro o una página.
+- **Conversión** de video, audio e imagen.
+- **Control desde el teléfono** y **icono en la bandeja**.
+
+## ZIP, hilos y conversión
+
+- **ZIP:** pega el enlace y pulsa **Ver contenido del ZIP**, o usa el clic derecho sobre el enlace. Solo se lee el índice. El servidor debe permitir descargas por partes.
+- **Hilos:** botón **Hilos** o clic derecho **Vigilar este hilo**. Revisa cada 5 minutos como mínimo, sin tus cookies, y guarda en una carpeta por hilo. No sirve para páginas que solo muestran el contenido con JavaScript o tras iniciar sesión.
+- **Convertir:** botón **Convertir**, el de una descarga terminada o arrastra un archivo. Video a MP4, MKV, WebM, MOV o GIF; audio a MP3, M4A, Opus, FLAC, WAV u OGG; imagen a JPG, PNG o WebP. Requiere FFmpeg. Pasar de un formato comprimido a otro pierde algo de calidad.
+
+## Control desde el teléfono
+
+1. En **Ajustes** activa **Controlar desde el teléfono**.
+2. Escanea el código QR con un teléfono conectado a la misma red Wi-Fi.
+3. Puedes ver el avance, enviar enlaces, pausar, reanudar y cancelar. No se pueden abrir ni borrar archivos.
+
+Cada orden va firmada y no se puede repetir, pero la conexión es HTTP sin cifrar: alguien en tu misma red podría ver nombres y enlaces. No lo actives en redes públicas.
 
 ## Recorta mientras miras
 
@@ -118,7 +136,7 @@ Página web ──► Extensión (Manifest V3) ──► 127.0.0.1:47800 ──�
                       └─► Descargas del navegador (sin la app)      └─ yt-dlp + FFmpeg
 ```
 
-La aplicación solo escucha en tu equipo y solo acepta peticiones de esta extensión. No hay telemetría. Las cookies se usan para descargar lo que tú pides y no se guardan en el historial.
+La aplicación escucha en tu equipo y acepta peticiones de esta extensión y, si los activas, de agentes de IA o de tu teléfono. No hay telemetría. Las cookies se usan para descargar lo que tú pides. Solo se guardan, cifradas, las de descargas sin terminar (DPAPI en Windows, Llavero en macOS) y se puede desactivar en Ajustes.
 
 ## Compilar
 
@@ -139,9 +157,8 @@ Pruebas automáticas en Linux y macOS, y pruebas manuales en Linux con páginas 
 ## Hoja de ruta
 
 1. Pruebas en equipos y sitios reales.
-2. Icono en la bandeja.
-3. Versión para Firefox e interfaz en inglés.
-4. Certificado de firma para Windows y notarización en Mac.
+2. Versión para Firefox e interfaz en inglés.
+3. Certificado de firma para Windows y notarización en Mac.
 
 El detalle y el porqué están en [docs/AUDITORIA.md](docs/AUDITORIA.md).
 
@@ -153,4 +170,4 @@ Descarga solo contenido propio, libre o para el que tengas permiso. Respeta los 
 
 Usa [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org), [Deno](https://deno.com) y [egui](https://github.com/emilk/egui). Cada uno tiene su propia licencia.
 
-Creado por **Diego Sánchez (Diesan)** · [diesan.pages.dev](https://diesan.pages.dev). Se publica con licencia [MIT](LICENSE).
+Creado por **Diego Sánchez (Diesan)** · [diesan.pages.dev](https://diesan.pages.dev). Desde la 1.7.0 se publica con licencia [GPL-3.0](LICENSE): puedes usarlo y modificarlo, y si distribuyes una versión modificada debes publicar su código con la misma licencia. Las versiones hasta la 1.6.0 siguen siendo MIT.

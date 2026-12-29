@@ -1,5 +1,10 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod batch;
+mod convert;
+mod remote;
+mod vault;
+mod watch;
+mod zip;
 mod history;
 mod http;
 mod job;
@@ -7,10 +12,17 @@ mod manager;
 mod mcp;
 mod security;
 mod server;
+mod tray;
 mod ui;
 mod update;
 mod util;
 mod ytdlp;
+
+#[cfg(test)]
+pub fn test_env() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| std::env::set_var("APPDATA", std::env::temp_dir().join(format!("dl-test-{}", std::process::id()))));
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -22,16 +34,23 @@ fn main() {
     // Si el puerto está ocupado, ya hay una copia abierta.
     let Some(listener) = server::bind() else {
         eprintln!("Descárgalo ya está abierto (o el puerto {} está ocupado)", server::PORT);
+        if !args.iter().any(|a| a == "--headless" || a == "--minimized") {
+            server::show_running();
+        }
         return;
     };
     let manager = manager::Manager::new();
     let m = manager.clone();
     if args.iter().any(|a| a == "--headless") {
+        watch::start(manager.clone());
+        remote::start(manager);
         server::serve(listener, m);
         return;
     }
     std::thread::spawn(move || server::serve(listener, m));
     update::daily(manager.clone());
+    watch::start(manager.clone());
+    remote::start(manager.clone());
     if let Err(e) = ui::run(manager, args.iter().any(|a| a == "--minimized")) {
         eprintln!("No pude abrir la ventana: {e}");
     }

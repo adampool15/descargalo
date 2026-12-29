@@ -51,7 +51,7 @@ fn get(agent: &ureq::Agent, req: &Request, start: &str, range: Option<(u64, u64)
         if !matches!(url.scheme(), "http" | "https") {
             return Err("Solo se admiten direcciones http y https".into());
         }
-        if req.agent {
+        if req.agent || req.public_only {
             crate::security::public_url(&url)?;
         }
         let mut r = agent.get(url.as_str()).set("Accept", "*/*").set("Accept-Encoding", "identity");
@@ -81,6 +81,28 @@ fn get(agent: &ureq::Agent, req: &Request, start: &str, range: Option<(u64, u64)
         return Ok((resp, url));
     }
     Err("Demasiadas redirecciones".into())
+}
+
+/// Trae un trozo de un archivo remoto: los bytes pedidos y el tamaño total.
+pub fn range(req: &Request, from: u64, to: u64) -> Result<(Vec<u8>, u64), String> {
+    let (resp, _) = get(&agent(), req, &req.url, Some((from, to)))?;
+    let total = (resp.status() == 206).then(|| range_total(&resp)).flatten().ok_or("El servidor no permite leer el archivo por partes")?;
+    let mut data = Vec::new();
+    resp.into_reader().take(to - from + 1).read_to_end(&mut data).map_err(|e| e.to_string())?;
+    Ok((data, total))
+}
+
+/// Descarga una página HTML. Devuelve el texto y la dirección final; None si ya no existe (404 o 410).
+pub fn page(req: &Request) -> Result<Option<(String, Url)>, String> {
+    match get(&agent(), req, &req.url, None) {
+        Ok((resp, url)) => {
+            let mut data = Vec::new();
+            resp.into_reader().take(5 << 20).read_to_end(&mut data).map_err(|e| e.to_string())?;
+            Ok(Some((String::from_utf8_lossy(&data).into_owned(), url)))
+        }
+        Err(e) if e.ends_with(" 404") || e.ends_with(" 410") => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 fn name_from(req: &Request, resp: &ureq::Response, url: &Url) -> String {

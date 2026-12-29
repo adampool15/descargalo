@@ -1,5 +1,14 @@
 # Cambios
 
+## 1.7.0
+- Ver el contenido de un ZIP antes de bajarlo (desde la aplicación o el clic derecho).
+- Vigilar un hilo de foro y bajar los archivos nuevos.
+- Convertir video, audio e imagen a otros formatos sin tocar el original.
+- Control desde el teléfono con código QR en la red local (desactivado de fábrica).
+- Icono en la bandeja de Windows y en la barra de menús de macOS.
+- Las cookies de las descargas sin terminar se guardan cifradas y sobreviven a un reinicio (se puede desactivar).
+- La licencia pasa de MIT a GPL-3.0. Las versiones anteriores siguen siendo MIT.
+
 ## 1.6.0
 - Descarga en lote con rangos `[01-20]`, huella SHA-256 y archivos `.txt` arrastrados.
 - Servidor MCP para agentes de IA, desactivado de fábrica y limitado a direcciones públicas.

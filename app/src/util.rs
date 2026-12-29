@@ -115,6 +115,9 @@ pub fn duration(secs: f64) -> String {
 
 /// "Video · 1080p", "MP3", "Imagen"...
 pub fn quality_label(kind: &str, quality: &str, height: Option<u32>, name: &str) -> String {
+    if kind == "convert" {
+        return format!("Convertir a {}", quality.to_uppercase());
+    }
     let ext = std::path::Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_uppercase();
     match kind {
         "audio" if quality == "mp3" => "MP3".into(),

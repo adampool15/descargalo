@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-#[derive(Deserialize, Clone, Default)]
+#[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Cookie {
     pub domain: String,
@@ -45,7 +45,9 @@ pub struct Request {
     pub sha256: String,
     /// Lo pidió un agente de IA: solo direcciones públicas. Lo fija la aplicación.
     pub agent: bool,
-    /// Las cookies nunca se guardan en el historial.
+    /// Viene de un hilo o del teléfono: solo direcciones públicas. Lo fija la aplicación.
+    pub public_only: bool,
+    /// Nunca se escriben en claro: el historial solo guarda una copia cifrada.
     #[serde(skip_serializing)]
     pub cookies: Vec<Cookie>,
 }
@@ -99,6 +101,8 @@ pub struct Job {
     pub done: AtomicU64,
     pub total: AtomicU64,
     pub info: Mutex<Info>,
+    /// Cookies ya cifradas, para no volver a cifrarlas en cada guardado.
+    pub sealed: std::sync::OnceLock<Option<String>>,
     /// Bytes por segundo permitidos; 0 = sin límite.
     pub limit: AtomicU64,
     /// Guardar en una subcarpeta según el tipo de archivo.
@@ -124,6 +128,7 @@ impl Job {
             done: AtomicU64::new(0),
             total: AtomicU64::new(0),
             info: Mutex::new(Info { name, ..Default::default() }),
+            sealed: Default::default(),
             limit: AtomicU64::new(0),
             by_type: AtomicBool::new(false),
             slot: Mutex::new(None),

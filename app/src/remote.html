@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Descárgalo</title>
+<style>
+  body{margin:0;background:#0b1120;color:#f1f5f9;font:16px/1.4 system-ui,sans-serif;padding:16px}
+  h1{font-size:20px}
+  input,button{font:inherit;min-height:44px;border-radius:8px;border:1px solid #2d3a56;background:#1e2942;color:inherit;padding:0 14px}
+  form{display:flex;gap:8px}
+  input{flex:1;min-width:0}
+  button.p{background:#2563eb;border-color:#2563eb}
+  li{list-style:none;background:#162036;border:1px solid #2d3a56;border-radius:12px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+  ul{padding:0}
+  progress{width:100%;height:8px}
+  small{color:#94a3b8}
+  #msg{color:#fbbf24;min-height:1.4em}
+</style>
+<h1>Descárgalo</h1>
+<form id="add">
+  <input id="url" type="url" placeholder="Pega un enlace" aria-label="Enlace para descargar" required>
+  <button class="p">Descargar</button>
+</form>
+<p><button type="button" id="pauseAll">Pausar todo</button> <button type="button" id="resumeAll">Reanudar todo</button></p>
+<p id="msg" role="status"></p>
+<ul id="list"></ul>
+<p><small>Conexión sin cifrar: úsalo solo en tu propia red.</small></p>
+<script>
+// SHA-256: los navegadores no ofrecen crypto.subtle en páginas http.
+function sha256(bytes) {
+  const K = [], H = [];
+  for (let n = 2; K.length < 64; n++) {
+    let prime = true;
+    for (let d = 2; d * d <= n; d++) if (n % d === 0) prime = false;
+    if (!prime) continue;
+    if (H.length < 8) H.push((Math.sqrt(n) % 1) * 2 ** 32 | 0);
+    K.push((Math.cbrt(n) % 1) * 2 ** 32 | 0);
+  }
+  const data = new Uint8Array((bytes.length + 72) >> 6 << 6);
+  data.set(bytes);
+  data[bytes.length] = 0x80;
+  const view = new DataView(data.buffer);
+  view.setUint32(data.length - 4, bytes.length * 8);
+  view.setUint32(data.length - 8, Math.floor(bytes.length / 2 ** 29));
+  const w = new Int32Array(64);
+  const r = (x, n) => x >>> n | x << (32 - n);
+  for (let off = 0; off < data.length; off += 64) {
+    for (let i = 0; i < 64; i++) {
+      w[i] = i < 16 ? view.getInt32(off + i * 4)
+        : (w[i - 16] + (r(w[i - 15], 7) ^ r(w[i - 15], 18) ^ w[i - 15] >>> 3) + w[i - 7] + (r(w[i - 2], 17) ^ r(w[i - 2], 19) ^ w[i - 2] >>> 10)) | 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + (e & f ^ ~e & g) + K[i] + w[i]) | 0;
+      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + (a & b ^ a & c ^ b & c)) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    [a, b, c, d, e, f, g, h].forEach((v, i) => H[i] = (H[i] + v) | 0);
+  }
+  const out = new Uint8Array(32);
+  H.forEach((v, i) => new DataView(out.buffer).setInt32(i * 4, v));
+  return out;
+}
+function hmac(key, text) {
+  const enc = new TextEncoder();
+  let k = enc.encode(key);
+  if (k.length > 64) k = sha256(k);
+  const pad = (x) => Uint8Array.from({ length: 64 }, (_, i) => (k[i] || 0) ^ x);
+  const join = (a, b) => { const c = new Uint8Array(a.length + b.length); c.set(a); c.set(b, a.length); return c; };
+  const out = sha256(join(pad(0x5c), sha256(join(pad(0x36), enc.encode(text)))));
+  return [...out].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+// fin de la firma
+const offset = __AHORA__ - Math.floor(Date.now() / 1000);
+let key = location.hash.slice(1);
+try { if (key) localStorage.setItem("clave", key); else key = localStorage.getItem("clave") || ""; } catch (e) {}
+history.replaceState(null, "", "/");
+const $ = (id) => document.getElementById(id);
+async function call(action, extra = {}) {
+  const nonce = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const body = JSON.stringify({ ...extra, action, ts: Math.floor(Date.now() / 1000) + offset, nonce });
+  const res = await fetch("/api", { method: "POST", headers: { "X-Firma": hmac(key, body) }, body });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+const NAMES = { queued: "En cola", running: "Descargando", paused: "Pausado", done: "Completado", failed: "Error", cancelled: "Cancelado" };
+async function refresh() {
+  try {
+    const { jobs } = await call("status");
+    $("list").replaceChildren(...jobs.map((j) => {
+      const li = document.createElement("li");
+      const name = document.createElement("div");
+      name.textContent = j.name;
+      const info = document.createElement("small");
+      info.textContent = NAMES[j.state] + (j.state === "done" ? "" : " · " + j.percent + "%");
+      const bar = document.createElement("progress");
+      bar.max = 100;
+      bar.value = j.state === "done" ? 100 : j.percent;
+      li.append(name, bar, info, document.createElement("br"));
+      const button = (text, action) => {
+        const b = document.createElement("button");
+        b.textContent = text;
+        b.onclick = () => call(action, { id: j.id }).then(refresh).catch(show);
+        li.append(b, " ");
+      };
+      if (j.state === "running" || j.state === "queued") button("Pausar", "pause");
+      if (["paused", "failed", "cancelled"].includes(j.state)) button("Reanudar", "resume");
+      if (["running", "queued", "paused"].includes(j.state)) button("Cancelar", "cancel");
+      return li;
+    }));
+    if (Date.now() > until) $("msg").textContent = "";
+  } catch (e) { show(e); }
+}
+// El aviso se queda unos segundos aunque la lista se refresque.
+let until = 0;
+function show(e) {
+  until = Date.now() + 6000;
+  $("msg").textContent = e.message === "Failed to fetch" ? "Sin conexión con el equipo" : e.message;
+}
+$("add").onsubmit = async (e) => {
+  e.preventDefault();
+  try { await call("add", { url: $("url").value }); $("url").value = ""; refresh(); } catch (err) { show(err); }
+};
+for (const id of ["pauseAll", "resumeAll"]) $(id).onclick = () => call(id).then(refresh).catch(show);
+refresh();
+setInterval(() => document.hidden || refresh(), 2000);
+</script>

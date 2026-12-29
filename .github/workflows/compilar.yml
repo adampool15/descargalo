@@ -14,6 +14,13 @@ jobs:
       - uses: actions/checkout@v4
       - run: cd app && cargo test --release
       - run: for f in extension/*.js; do node --check "$f"; done
+      - run: node app/tests/firma.mjs
+  # Pruebas nativas: el cifrado de cookies usa DPAPI, que solo existe en Windows.
+  windows-pruebas:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd app && cargo test --release
   windows:
     runs-on: ubuntu-latest
     steps:
@@ -44,7 +51,7 @@ jobs:
           name: Descargalo-macOS
           path: dist/Descargalo-macOS.dmg
   publicar:
-    needs: [linux, windows, macos]
+    needs: [linux, windows, windows-pruebas, macos]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:

@@ -24,12 +24,18 @@ pub struct Config {
     pub clipboard: bool,
     /// Permitir órdenes de agentes de IA (MCP).
     pub agents: bool,
+    /// Guardar cifradas las cookies de lo que falta por terminar.
+    pub remember_session: bool,
+    /// Cerrar la ventana deja la aplicación en la bandeja.
+    pub tray_close: bool,
+    /// Control desde el teléfono en la red local.
+    pub phone: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
         let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
-        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false }
+        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false }
     }
 }
 
@@ -76,6 +82,10 @@ pub struct Manager {
     pub updater: Mutex<crate::update::Updater>,
     /// Hasta esta hora la cola no arranca. No se guarda al cerrar.
     pub start_at: Mutex<Option<chrono::DateTime<chrono::Local>>>,
+    pub watches: Mutex<Vec<crate::watch::Watch>>,
+    pub on_show: Mutex<Option<Box<dyn Fn() + Send>>>,
+    /// Lo que la extensión pidió mostrar en la ventana: (vista, petición).
+    pub show: Mutex<Option<(String, Request)>>,
 }
 
 impl Manager {
@@ -94,6 +104,9 @@ impl Manager {
             on_new: Mutex::new(None),
             updater: Mutex::new(Default::default()),
             start_at: Mutex::new(None),
+            watches: Mutex::new(crate::watch::load()),
+            show: Mutex::new(None),
+            on_show: Mutex::new(None),
         });
         manager.apply_network();
         ytdlp::clean_temporary();
@@ -113,7 +126,8 @@ impl Manager {
     }
 
     pub fn save_history(&self) {
-        history::save(&self.jobs.lock().unwrap(), self.next_id.load(Ordering::SeqCst));
+        let remember = self.config.lock().unwrap().remember_session;
+        history::save(&self.jobs.lock().unwrap(), self.next_id.load(Ordering::SeqCst), remember);
     }
 
     pub fn job_dir(&self, job: &Job) -> PathBuf {
@@ -176,6 +190,19 @@ impl Manager {
                 return Err("Solo se pueden recortar videos y audios".into());
             }
         }
+        Ok(self.enqueue(req))
+    }
+
+    /// Convertir solo se pide desde la ventana: ningún origen externo pasa rutas del equipo.
+    pub fn add_convert(self: &Arc<Self>, path: &std::path::Path, format: &str) -> Result<u64, String> {
+        if !path.is_file() || !crate::convert::targets(path).contains(&format) {
+            return Err("No se puede convertir ese archivo a ese formato".into());
+        }
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        Ok(self.enqueue(Request { kind: "convert".into(), url: path.display().to_string(), quality: format.into(), title: format!("{name} a {}", format.to_uppercase()), ..Default::default() }))
+    }
+
+    fn enqueue(self: &Arc<Self>, req: Request) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let job = Job::new(id, req);
         fetch_thumbnail(job.clone(), job.req.thumbnail.clone());
@@ -185,7 +212,7 @@ impl Manager {
         if let Some(f) = self.on_new.lock().unwrap().as_ref() {
             f();
         }
-        Ok(id)
+        id
     }
 
     /// Retiene la cola hasta la próxima vez que el reloj marque HH:MM.
@@ -289,6 +316,7 @@ impl Manager {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match job.req.kind.as_str() {
             "direct" => http::download(&job, &dir, generation),
             "text" => save_text(&job, &dir),
+            "convert" => crate::convert::run(&job, generation),
             _ => ytdlp::download(&job, &dir, generation),
         }))
         .unwrap_or_else(|_| Err("Error interno".into()));
@@ -332,6 +360,7 @@ impl Manager {
         let list: Vec<_> = jobs
             .iter()
             .rev()
+            .filter(|j| j.req.kind != "convert")
             .take(100)
             .map(|j| {
                 let i = j.info.lock().unwrap();
@@ -349,6 +378,30 @@ impl Manager {
             })
             .collect();
         serde_json::json!({ "jobs": list })
+    }
+
+    pub fn pause_all(self: &Arc<Self>) {
+        let jobs = self.jobs.lock().unwrap().clone();
+        // Primero las que esperan, para que no arranquen al liberar cupo.
+        for wanted in [QUEUED, RUNNING] {
+            for j in jobs.iter().filter(|j| j.state() == wanted) {
+                self.stop(j, PAUSED);
+            }
+        }
+    }
+
+    pub fn resume_all(self: &Arc<Self>) {
+        let jobs = self.jobs.lock().unwrap().clone();
+        for j in jobs.iter().filter(|j| j.state() == PAUSED) {
+            self.resume(j);
+        }
+    }
+
+    /// Trae la ventana al frente, si hay ventana.
+    pub fn show_window(&self) {
+        if let Some(f) = self.on_show.lock().unwrap().as_ref() {
+            f();
+        }
     }
 
     pub fn cancel(self: &Arc<Self>, id: u64) {
@@ -466,7 +519,7 @@ mod tests {
 
     #[test]
     fn programar_retiene_y_un_enlace_nuevo_continua() {
-        std::env::set_var("APPDATA", std::env::temp_dir().join(format!("dl-conf-r-{}", std::process::id())));
+        crate::test_env();
         let dir = std::env::temp_dir().join(format!("dl-relink-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let url = crate::http::tests::serve(Arc::new(Mutex::new((vec![5u8; 3_000_000], "\"v\""))));
@@ -509,7 +562,7 @@ mod tests {
     #[test]
     #[ignore]
     fn pausar_y_reanudar() {
-        std::env::set_var("APPDATA", std::env::temp_dir().join(format!("bj-conf-{}", std::process::id())));
+        crate::test_env();
         let m = Manager::new();
         let dir = std::env::temp_dir().join(format!("bj-test-{}", std::process::id()));
         m.config.lock().unwrap().folder = dir.clone();
@@ -535,6 +588,27 @@ mod tests {
         let got = std::fs::read(dir.join("lento.bin")).unwrap();
         assert!(got == std::fs::read("/tmp/e2e/site/grande.bin").unwrap());
         println!("pausado en {at_pause} bytes, reanudado y verificado");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn convertir_es_local_y_pausar_todo_funciona() {
+        crate::test_env();
+        let dir = std::env::temp_dir().join(format!("dl-bulk-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.wav"), b"x").unwrap();
+        let m = Manager::new();
+        *m.start_at.lock().unwrap() = Some(chrono::Local::now() + chrono::Duration::hours(1));
+        assert!(m.add(Request { kind: "convert".into(), url: dir.join("a.wav").display().to_string(), quality: "mp3".into(), ..Default::default() }).is_err());
+        let id = m.add_convert(&dir.join("a.wav"), "mp3").unwrap();
+        assert!(!m.status()["jobs"].as_array().unwrap().iter().any(|j| j["id"] == id), "la extensión no ve conversiones");
+        let job = m.jobs.lock().unwrap().iter().find(|j| j.id == id).cloned().unwrap();
+        m.pause_all();
+        assert_eq!(job.state(), PAUSED);
+        m.resume_all();
+        assert_eq!(job.state(), QUEUED);
+        m.remove(id);
+        assert!(dir.join("a.wav").exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

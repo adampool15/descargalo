@@ -1,3 +1,5 @@
+mod extra;
+
 use crate::job::*;
 use crate::manager::Manager;
 use crate::util::{duration, human, quality_label};
@@ -71,6 +73,8 @@ struct App {
     copied: Arc<Mutex<Option<String>>>,
     offer: Option<String>,
     checksum: Arc<Mutex<Option<String>>>,
+    extra: extra::Extra,
+    tray: Option<crate::tray::Handle>,
 }
 
 struct Entry {
@@ -184,6 +188,9 @@ pub fn run(manager: Arc<Manager>, minimized: bool) -> eframe::Result<()> {
             }
             theme(&cc.egui_ctx);
             let ctx = cc.egui_ctx.clone();
+            let show = cc.egui_ctx.clone();
+            *manager.on_show.lock().unwrap() = Some(Box::new(move || crate::tray::show(&show)));
+            let tray = icon_image().and_then(|i| crate::tray::create(cc, manager.clone(), i));
             *manager.on_new.lock().unwrap() = Some(Box::new(move || {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -226,6 +233,8 @@ pub fn run(manager: Arc<Manager>, minimized: bool) -> eframe::Result<()> {
                 copied,
                 offer: None,
                 checksum: Arc::new(Mutex::new(None)),
+                extra: Default::default(),
+                tray,
             }))
         }),
     )
@@ -534,6 +543,8 @@ impl App {
         let mut changed = false;
         egui::Window::new("Ajustes").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).open(&mut open).show(ctx, |ui| {
             ui.set_width(460.0);
+            let room = ui.ctx().screen_rect().height() - 110.0;
+            egui::ScrollArea::vertical().max_height(room).min_scrolled_height(room).show(ui, |ui| {
             egui::Grid::new("ajustes").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
                 ui.label("Conexiones por archivo");
                 changed |= ui.add(egui::DragValue::new(&mut c.connections).range(1..=16)).changed();
@@ -566,11 +577,14 @@ impl App {
                 self.notice = "Configuración MCP copiada".into();
             }
             ui.separator();
+            changed |= self.extra_settings(ui, &mut c);
+            ui.separator();
             ui.horizontal(|ui| {
                 ui.label(RichText::new(format!("Descárgalo {} · Hecho por Diego Sánchez (Diesan)", env!("CARGO_PKG_VERSION"))).small().color(MUTED));
                 if ui.link("diesan.pages.dev").clicked() {
                     ui.ctx().open_url(egui::OpenUrl::new_tab("https://diesan.pages.dev"));
                 }
+            });
             });
         });
         if changed {
@@ -580,6 +594,10 @@ impl App {
             *self.manager.config.lock().unwrap() = c;
             self.manager.apply_network();
             self.manager.save_config();
+            self.manager.save_history();
+        }
+        if !open {
+            self.extra.phone_link = None;
         }
         self.settings = open;
     }
@@ -687,6 +705,10 @@ impl App {
                 if ui.add_enabled(ready, egui::Button::new("Ver lista de reproducción")).clicked() {
                     self.open_playlist(ui.ctx());
                 }
+                let first = self.url.split_whitespace().next().unwrap_or("").to_string();
+                if extra::is_zip(&first) && ui.button("Ver contenido del ZIP").clicked() {
+                    self.open_zip(ui.ctx(), Request { url: first, ..Default::default() });
+                }
             });
         });
         if !self.notice.is_empty() {
@@ -725,7 +747,7 @@ impl App {
                 }
             }
             if ui.button("Copiar enlaces").clicked() {
-                let links: Vec<&str> = targets.iter().map(|j| j.req.url.as_str()).filter(|u| !u.is_empty()).collect();
+                let links: Vec<&str> = targets.iter().map(|j| j.req.url.as_str()).filter(|u| u.starts_with("http")).collect();
                 ui.ctx().copy_text(links.join("\n"));
             }
             if self.selecting && ui.button(format!("Quitar{suffix}")).clicked() {
@@ -803,7 +825,19 @@ impl App {
             if ui.button("Ajustes").clicked() {
                 self.settings = !self.settings;
             }
-            ui.add_space(16.0);
+            if ui.button("Hilos").on_hover_text("Vigilar un hilo de foro y bajar lo nuevo").clicked() {
+                self.open_watches("");
+            }
+            if ui.button("Convertir").on_hover_text("Elegir un video, audio o imagen y cambiarle el formato").clicked() {
+                if let Some(p) = extra::pick_file() {
+                    if crate::convert::targets(&p).is_empty() {
+                        self.notice = "Ese tipo de archivo no se puede convertir".into();
+                    } else {
+                        self.extra.convert = Some(p);
+                    }
+                }
+            }
+            ui.add_space(8.0);
             ui.label(RichText::new("Empezar la cola a las").color(MUTED));
             ui.add(egui::TextEdit::singleline(&mut self.program).hint_text("23:30").desired_width(56.0));
             if ui.add_enabled(!self.program.trim().is_empty(), egui::Button::new("Programar")).clicked() {
@@ -891,8 +925,12 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(label).color(color).strong().small());
                         let mut status = Vec::new();
+                        let converting = job.req.kind == "convert";
                         if state == DONE {
                             status.push(human(total.max(done) as f64));
+                        } else if converting && total > 0 {
+                            // En una conversión el avance son milisegundos, no bytes.
+                            status.push(format!("{:.0}%", done as f64 / total as f64 * 100.0));
                         } else if total > 0 {
                             status.push(format!("{:.0}%", done as f64 / total as f64 * 100.0));
                             status.push(format!("{} de {}", human(done as f64), human(total as f64)));
@@ -924,6 +962,14 @@ impl App {
                                         ctx.request_repaint();
                                     });
                                 }
+                            }
+                            if let Some(p) = path.as_ref().filter(|p| state == DONE && p.is_file() && !crate::convert::targets(p).is_empty()) {
+                                if ui.button("Convertir").clicked() {
+                                    self.extra.convert = Some(p.clone());
+                                }
+                            }
+                            if job.req.kind == "direct" && state != DONE && extra::is_zip(&job.req.url) && ui.button("Ver contenido").clicked() {
+                                self.open_zip(ui.ctx(), job.req.clone());
                             }
                             if job.req.kind == "direct" && matches!(state, PAUSED | FAILED) && ui.button("Cambiar enlace").on_hover_text("Si el enlace venció, pega el nuevo y continúa").clicked() {
                                 self.relink = Some((job.id, String::new()));
@@ -1035,6 +1081,17 @@ impl eframe::App for App {
         self.playlist_window(ctx);
         self.batch_window(ctx);
         self.settings_window(ctx);
+        self.incoming(ctx);
+        self.extra_windows(ctx);
+        if ctx.input(|i| i.viewport().close_requested()) && self.tray.is_some() && self.manager.config.lock().unwrap().tray_close {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            // Con apagado o suspensión pendientes la ventana debe seguir viva.
+            if self.after == 0 {
+                crate::tray::hide(ctx);
+            } else {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+            }
+        }
         self.when_finished(ctx);
         ctx.request_repaint_after(Duration::from_millis(300));
     }

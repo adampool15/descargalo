@@ -22,7 +22,7 @@ pub fn is_public(ip: IpAddr) -> bool {
 }
 
 pub fn public_url(url: &url::Url) -> Result<(), String> {
-    let refused = || "Los agentes solo pueden descargar de direcciones públicas de Internet".to_string();
+    let refused = || "Solo se permiten direcciones públicas de Internet".to_string();
     if !matches!(url.scheme(), "http" | "https") {
         return Err(refused());
     }
@@ -34,13 +34,9 @@ pub fn public_url(url: &url::Url) -> Result<(), String> {
     Ok(())
 }
 
-pub fn token_path() -> PathBuf {
-    crate::manager::config_path().with_file_name("agentes.token")
-}
-
-/// Crea el token la primera vez. Solo lo puede leer quien usa este equipo.
-pub fn token() -> Option<String> {
-    let path = token_path();
+/// Secreto aleatorio guardado junto a la configuración; se crea la primera vez.
+pub fn secret(file: &str) -> Option<String> {
+    let path: PathBuf = crate::manager::config_path().with_file_name(file);
     if let Ok(t) = std::fs::read_to_string(&path) {
         if t.trim().len() == 64 {
             return Some(t.trim().to_string());
@@ -48,14 +44,19 @@ pub fn token() -> Option<String> {
     }
     let mut bytes = [0u8; 32];
     getrandom::getrandom(&mut bytes).ok()?;
-    let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let secret = crate::vault::hex(&bytes);
     std::fs::create_dir_all(path.parent()?).ok()?;
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    std::io::Write::write_all(&mut options.open(&path).ok()?, token.as_bytes()).ok()?;
-    Some(token)
+    std::io::Write::write_all(&mut options.open(&path).ok()?, secret.as_bytes()).ok()?;
+    Some(secret)
+}
+
+/// El de los agentes de IA.
+pub fn token() -> Option<String> {
+    secret("agentes.token")
 }
 
 /// Comparación que tarda lo mismo acierte o no.

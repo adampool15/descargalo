@@ -3,3 +3,4 @@ app/target/
 *.zip
 installer/descargalo.exe
 dist/
+!app/tests/datos/*.zip

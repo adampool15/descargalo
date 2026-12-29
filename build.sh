@@ -8,4 +8,5 @@ mkdir -p dist
 (cd installer && makensis -V2 setup.nsi)
 mv installer/Descargalo-Setup.exe dist/
 (cd extension && rm -f ../dist/Descargalo-Extension.zip && zip -qr ../dist/Descargalo-Extension.zip .)
+zip -qj dist/Descargalo-Extension.zip LICENSE NOTICE
 echo "Listo: dist/"

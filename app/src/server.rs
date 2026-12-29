@@ -19,6 +19,33 @@ pub fn bind() -> Option<Server> {
     Server::http(("127.0.0.1", PORT)).ok()
 }
 
+#[derive(serde::Deserialize)]
+struct Open {
+    view: String,
+    job: crate::job::Request,
+}
+
+/// La extensión pide abrir una ventana (contenido de un ZIP o vigilar un hilo).
+fn open_view(manager: &Arc<Manager>, data: &[u8]) -> (u16, String) {
+    match serde_json::from_slice::<Open>(data) {
+        Ok(o) if matches!(o.view.as_str(), "zip" | "watch") && (o.job.url.starts_with("http://") || o.job.url.starts_with("https://")) => {
+            *manager.show.lock().unwrap() = Some((o.view, crate::job::Request { agent: false, ..o.job }));
+            manager.show_window();
+            (200, "{}".into())
+        }
+        _ => error(400, "datos no válidos"),
+    }
+}
+
+/// Segunda copia: pide a la que ya está abierta que muestre su ventana.
+pub fn show_running() {
+    let _ = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(3))
+        .build()
+        .post(&format!("http://127.0.0.1:{PORT}/show"))
+        .call();
+}
+
 pub fn serve(server: Server, manager: Arc<Manager>) {
     for req in server.incoming_requests() {
         let manager = manager.clone();
@@ -33,7 +60,7 @@ struct AgentAdd {
     calidad: String,
 }
 
-fn agent_request(url: &str, quality: &str) -> Result<crate::job::Request, String> {
+pub fn agent_request(url: &str, quality: &str) -> Result<crate::job::Request, String> {
     let parsed = url::Url::parse(url).map_err(|_| "Enlace no válido".to_string())?;
     crate::security::public_url(&parsed)?;
     let (kind, quality) = match quality {
@@ -97,7 +124,12 @@ fn handle(mut req: Request, manager: &Arc<Manager>) {
     // Los agentes no son un navegador (sin Origin) y presentan el token guardado en este equipo.
     let token = header("X-Descargalo-Token");
     let is_agent = local && header("Origin").is_empty() && !token.is_empty() && req.url().starts_with("/agent/");
-    let (code, body) = if is_agent {
+    // Sin Origin no viene de una página web; solo muestra la ventana.
+    let show = local && header("Origin").is_empty() && req.url() == "/show" && *req.method() == Method::Post;
+    let (code, body) = if show {
+        manager.show_window();
+        (200, "{}".into())
+    } else if is_agent {
         if !manager.config.lock().unwrap().agents {
             error(403, "Activa \"Permitir agentes de IA\" en Ajustes de Descárgalo")
         } else if *req.method() != Method::Post || !crate::security::token().is_some_and(|t| crate::security::same(&t, &token)) {
@@ -164,6 +196,7 @@ fn handle(mut req: Request, manager: &Arc<Manager>) {
                 },
                 Err(_) => error(400, "datos no válidos"),
             },
+            "/open" => open_view(manager, &data),
             "/clear" => {
                 manager.clear_finished();
                 (200, "{}".into())
@@ -177,4 +210,20 @@ fn handle(mut req: Request, manager: &Arc<Manager>) {
 
 fn error(code: u16, message: &str) -> (u16, String) {
     (code, serde_json::json!({ "error": message }).to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn abrir_vistas_solo_acepta_zip_o_hilo_con_enlaces_web() {
+        crate::test_env();
+        let m = Manager::new();
+        assert_eq!(open_view(&m, br#"{"view":"zip","job":{"url":"https://a.example/f.zip"}}"#).0, 200);
+        assert_eq!(m.show.lock().unwrap().take().unwrap().0, "zip");
+        for bad in [&br#"{"view":"zip","job":{"url":"file:///etc/passwd"}}"#[..], br#"{"view":"otra","job":{"url":"https://a.example"}}"#, b"x"] {
+            assert_eq!(open_view(&m, bad).0, 400);
+        }
+    }
 }

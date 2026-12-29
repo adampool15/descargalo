@@ -17,6 +17,7 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns dist/icon.iconset -o "$APP/Contents/Resources/descargalo.icns"
 rm -rf dist/icon.iconset
+cp LICENSE NOTICE "$APP/Contents/Resources/"
 # Firma local (no notarizada): suficiente para abrirla con clic derecho > Abrir.
 codesign --force --deep --sign - "$APP"
 mkdir dist/dmg && cp -R "$APP" dist/dmg/ && ln -s /Applications dist/dmg/Applications

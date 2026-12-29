@@ -317,12 +317,28 @@ chrome.runtime.onInstalled.addListener(() => {
     add("link", "Descargar enlace con Descárgalo", ["link"]);
     add("media", "Descargar con Descárgalo", ["image", "video", "audio"]);
     add("page", "Descargar video de esta página con Descárgalo", ["page"]);
+    chrome.contextMenus.create({ id: "zip", title: "Ver contenido del ZIP con Descárgalo", contexts: ["link"], targetUrlPatterns: ["*://*/*.zip", "*://*/*.zip?*", "*://*/*.ZIP"] });
+    add("watch", "Vigilar este hilo con Descárgalo", ["page"]);
   });
 });
+
+/** Abre una ventana de la aplicación con los datos ya puestos. */
+async function openInApp(view, job) {
+  try {
+    await app("/open", { view, job });
+  } catch (e) {
+    notify(offline(e));
+  }
+}
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const referer = info.frameUrl || info.pageUrl || "";
   const title = tab?.title || "";
+  if (info.menuItemId === "zip" && isHttp(info.linkUrl)) {
+    return openInApp("zip", await prepare({ kind: "direct", url: info.linkUrl, referer }));
+  }
+  // La vigilancia nunca lleva la sesión del navegador.
+  if (info.menuItemId === "watch" && isHttp(info.pageUrl)) return openInApp("watch", { url: info.pageUrl });
   const url = info.menuItemId === "link" ? info.linkUrl : info.menuItemId === "media" ? info.srcUrl : info.pageUrl;
   if (!isHttp(url)) {
     if (info.mediaType === "video" || info.mediaType === "audio") {
