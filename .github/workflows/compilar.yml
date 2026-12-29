@@ -15,7 +15,7 @@ jobs:
       - run: cd app && cargo test --release
       - run: for f in extension/*.js; do node --check "$f"; done
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel # compila para Apple Silicon e Intel
     permissions:
       contents: write
     steps:
