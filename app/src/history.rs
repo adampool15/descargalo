@@ -19,6 +19,7 @@ struct Saved {
     message: String,
     meta: Meta,
     chunks: Vec<Chunk>,
+    validator: String,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -47,7 +48,7 @@ pub fn load() -> (Vec<Arc<Job>>, u64) {
             job.done.store(s.done, Ordering::SeqCst);
             job.total.store(s.total, Ordering::SeqCst);
             let thumbnail = if job.req.thumbnail.is_empty() { s.meta.thumbnail.clone().unwrap_or_default() } else { job.req.thumbnail.clone() };
-            *job.info.lock().unwrap() = Info { name: s.name, path: s.path, message: s.message, meta: s.meta, chunks: s.chunks, ..Default::default() };
+            *job.info.lock().unwrap() = Info { name: s.name, path: s.path, message: s.message, meta: s.meta, chunks: s.chunks, validator: s.validator, ..Default::default() };
             // Las miniaturas se vuelven a pedir solo para lo más reciente.
             (job, thumbnail)
         })
@@ -78,6 +79,7 @@ pub fn save(jobs: &[Arc<Job>], next: u64) {
                     message: i.message.clone(),
                     meta: i.meta.clone(),
                     chunks: i.chunks.clone(),
+                    validator: i.validator.clone(),
                 }
             })
             .collect(),

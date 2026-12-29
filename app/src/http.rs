@@ -5,14 +5,25 @@ use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, RwLock};
 use std::time::{Duration, Instant};
 use url::Url;
 
-pub const CONNECTIONS: usize = 8;
+/// Conexiones por archivo y proxy: se ajustan desde la configuración.
+pub static CONNECTIONS: AtomicUsize = AtomicUsize::new(8);
+pub static PROXY: RwLock<String> = RwLock::new(String::new());
+/// Evita que dos descargas simultáneas elijan el mismo nombre de archivo.
+static NAMES: Mutex<()> = Mutex::new(());
 
 fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
+    let mut builder = ureq::AgentBuilder::new();
+    let proxy = PROXY.read().unwrap().clone();
+    // Con un proxy mal escrito no se sale en directo: se usa uno que falla.
+    if !proxy.is_empty() {
+        let fallback = || ureq::Proxy::new("127.0.0.1:1").unwrap();
+        builder = builder.proxy(ureq::Proxy::new(&proxy).unwrap_or_else(|_| fallback()));
+    }
+    builder
         .redirects(0) // se siguen a mano para no filtrar cookies a otro dominio
         .timeout_connect(Duration::from_secs(20))
         .timeout_read(Duration::from_secs(30))
@@ -131,14 +142,26 @@ pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> 
     let agent = agent();
     let req = &job.req;
 
-    // ¿Reanudación?
-    let (saved_path, saved_chunks) = {
+    // ¿Reanudación? Solo si el archivo del servidor sigue siendo el mismo.
+    let (saved_path, saved_chunks, saved_validator) = {
         let i = job.info.lock().unwrap();
-        (i.path.clone(), i.chunks.clone())
+        (i.path.clone(), i.chunks.clone(), i.validator.clone())
+    };
+    let resumable = match &saved_path {
+        Some(p) if !saved_chunks.is_empty() && part_path(p).exists() => {
+            let (resp, _) = get(&agent, req, &req.url, Some((0, 0)))?;
+            let same_size = range_total(&resp) == Some(job.total.load(Ordering::SeqCst));
+            let same_file = saved_validator.is_empty() || validator(&resp) == saved_validator;
+            same_size && same_file
+        }
+        _ => false,
     };
     let (path, chunks, final_url) = match saved_path {
-        Some(p) if !saved_chunks.is_empty() && part_path(&p).exists() => (p, saved_chunks, req.url.clone()),
-        _ => {
+        Some(p) if resumable => (p, saved_chunks, req.url.clone()),
+        old => {
+            if let Some(p) = old {
+                let _ = std::fs::remove_file(part_path(&p));
+            }
             // Algunos servidores rechazan Range: se reintenta sin él.
             let (resp, url) = get(&agent, req, &req.url, Some((0, 0))).or_else(|_| get(&agent, req, &req.url, None))?;
             let name = name_from(req, &resp, &url);
@@ -149,16 +172,22 @@ pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> 
                 dir.to_path_buf()
             };
             std::fs::create_dir_all(&dir).map_err(|e| format!("No pude crear la carpeta: {e}"))?;
-            let path = unique_path(&dir, &name);
+            let path = {
+                let _names = NAMES.lock().unwrap();
+                let path = unique_path(&dir, &name);
+                File::create(part_path(&path)).map_err(|e| format!("No pude crear el archivo: {e}"))?;
+                path
+            };
             {
                 let mut i = job.info.lock().unwrap();
                 i.name = path.file_name().unwrap().to_string_lossy().into_owned();
                 i.path = Some(path.clone());
                 i.chunks.clear();
+                i.validator = validator(&resp);
             }
             job.done.store(0, Ordering::SeqCst);
             let total = (resp.status() == 206)
-                .then(|| resp.header("Content-Range").and_then(|r| r.rsplit('/').next()?.parse::<u64>().ok()))
+                .then(|| range_total(&resp))
                 .flatten()
                 .filter(|t| *t > 0);
             match total {
@@ -191,7 +220,7 @@ pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> 
     let error = Mutex::new(String::new());
     let part = part_path(&path);
     let finished = AtomicUsize::new(0);
-    let workers = CONNECTIONS.min(chunks.len());
+    let workers = CONNECTIONS.load(Ordering::Relaxed).clamp(1, 16).min(chunks.len());
 
     std::thread::scope(|s| {
         for _ in 0..workers {
@@ -231,6 +260,11 @@ pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> 
         while finished.load(Ordering::SeqCst) < workers {
             std::thread::sleep(Duration::from_millis(100));
             tick(job, &mut speed);
+            // El historial guarda el avance real: si se apaga el equipo, se continúa desde aquí.
+            if job.alive(generation) {
+                let now: Vec<Chunk> = chunks.iter().map(|c| *c.lock().unwrap()).filter(|c| c.pos < c.end).collect();
+                job.info.lock().unwrap().chunks = now;
+            }
         }
     });
 
@@ -263,7 +297,35 @@ pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> 
         return Err(error.into_inner().unwrap());
     }
     std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
+    mark_downloaded(&path);
     Ok(true)
+}
+
+fn range_total(resp: &ureq::Response) -> Option<u64> {
+    resp.header("Content-Range").and_then(|r| r.rsplit('/').next()?.parse().ok())
+}
+
+/// Huella del archivo en el servidor, para no mezclar dos versiones al reanudar.
+fn validator(resp: &ureq::Response) -> String {
+    resp.header("ETag").or_else(|| resp.header("Last-Modified")).unwrap_or("").to_string()
+}
+
+/// Igual que el navegador: el sistema sabe que vino de Internet y avisa antes de ejecutarlo.
+fn mark_downloaded(path: &Path) {
+    #[cfg(windows)]
+    {
+        let mut stream = path.as_os_str().to_owned();
+        stream.push(":Zone.Identifier");
+        let _ = std::fs::write(stream, "[ZoneTransfer]\r\nZoneId=3\r\n");
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let value = format!("0081;{now:x};Descargalo;");
+        let _ = std::process::Command::new("/usr/bin/xattr").args(["-w", "com.apple.quarantine", &value]).arg(path).output();
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let _ = path;
 }
 
 fn fetch_chunk(job: &Job, agent: &ureq::Agent, url: &str, cell: &Mutex<Chunk>, file: &mut File, generation: u64) -> Result<(), String> {
@@ -319,6 +381,7 @@ fn single(job: &Job, resp: ureq::Response, path: &Path, generation: u64) -> Resu
     }
     drop(file);
     std::fs::rename(&part, path).map_err(|e| e.to_string())?;
+    mark_downloaded(path);
     Ok(true)
 }
 
@@ -337,4 +400,82 @@ pub fn decode(data: &[u8]) -> Option<crate::job::Thumb> {
     reader.limits(limits);
     let img = reader.decode().ok()?.resize_to_fill(224, 126, image::imageops::FilterType::Triangle).to_rgba8();
     Some(std::sync::Arc::new((224, 126, img.into_raw())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::job::Job;
+    use std::sync::Arc;
+
+    /// Servidor local con soporte de rangos; su contenido se puede cambiar.
+    fn serve(data: Arc<Mutex<(Vec<u8>, &'static str)>>) -> String {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/dato.bin", server.server_addr().to_ip().unwrap());
+        std::thread::spawn(move || {
+            for req in server.incoming_requests() {
+                let (body, tag) = data.lock().unwrap().clone();
+                let range = req.headers().iter().find(|h| h.field.equiv("Range")).map(|h| h.value.as_str().to_string());
+                let header = |k: &str, v: &str| tiny_http::Header::from_bytes(k.as_bytes(), v.as_bytes()).unwrap();
+                let (a, b) = range
+                    .and_then(|r| {
+                        let (a, b) = r.strip_prefix("bytes=")?.split_once('-')?;
+                        Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?.min(body.len() - 1)))
+                    })
+                    .unwrap_or((0, body.len() - 1));
+                let response = tiny_http::Response::from_data(body[a..=b].to_vec())
+                    .with_status_code(206)
+                    .with_header(header("Content-Range", &format!("bytes {a}-{b}/{}", body.len())))
+                    .with_header(header("ETag", tag));
+                let _ = req.respond(response);
+            }
+        });
+        url
+    }
+
+    fn folder(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("dl-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        d
+    }
+
+    #[test]
+    fn si_el_archivo_cambio_empieza_de_nuevo() {
+        let data = Arc::new(Mutex::new((vec![1u8; 3_000_000], "\"a\"")));
+        let url = serve(data.clone());
+        let dir = folder("cambio");
+        std::fs::create_dir_all(&dir).unwrap();
+        let job = Job::new(1, Request { kind: "direct".into(), url, ..Default::default() });
+        // Simula una descarga a medias de la versión anterior.
+        let path = dir.join("dato.bin");
+        std::fs::write(part_path(&path), vec![1u8; 3_000_000]).unwrap();
+        job.total.store(3_000_000, Ordering::SeqCst);
+        {
+            let mut i = job.info.lock().unwrap();
+            i.path = Some(path.clone());
+            i.validator = "\"a\"".into();
+            i.chunks = vec![Chunk { pos: 2_000_000, end: 3_000_000 }];
+        }
+        *data.lock().unwrap() = (vec![2u8; 3_000_000], "\"b\"");
+        assert!(download(&job, &dir, 0).unwrap());
+        assert!(std::fs::read(&path).unwrap() == vec![2u8; 3_000_000]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn dos_descargas_con_el_mismo_nombre_no_se_pisan() {
+        let url = serve(Arc::new(Mutex::new((vec![7u8; 2_500_000], "\"c\""))));
+        let dir = folder("nombres");
+        std::thread::scope(|s| {
+            for id in 0..6 {
+                let (url, dir) = (url.clone(), &dir);
+                s.spawn(move || {
+                    let job = Job::new(id, Request { kind: "direct".into(), url, ..Default::default() });
+                    assert!(download(&job, dir, 0).unwrap());
+                });
+            }
+        });
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 6);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

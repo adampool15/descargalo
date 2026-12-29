@@ -74,7 +74,7 @@ Section "Descárgalo" S1
   System::Call "shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)"
   WriteUninstaller "$INSTDIR\desinstalar.exe"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "Descárgalo"
-  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "1.4.0"
+  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "1.5.0"
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\descargalo.exe"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\desinstalar.exe"'
 SectionEnd

@@ -45,6 +45,7 @@ pub fn start(manager: Arc<Manager>) -> bool {
                 && succeeds(Command::new("winget").args([
                     "upgrade", "--id", "yt-dlp.yt-dlp", "-e", "--source", "winget", "--silent", "--disable-interactivity",
                 ])));
+        let ok = ok || (cfg!(target_os = "macos") && find_tool("brew").is_some_and(|brew| succeeds(Command::new(brew).args(["upgrade", "yt-dlp"]))));
         let after = version();
         let mut u = manager.updater.lock().unwrap();
         u.running = false;

@@ -82,6 +82,8 @@ pub struct Info {
     pub speed: f64,
     /// Estado de la descarga por segmentos, para poder reanudar.
     pub chunks: Vec<Chunk>,
+    /// ETag o fecha del archivo en el servidor.
+    pub validator: String,
 }
 
 pub struct Job {

@@ -16,19 +16,28 @@ pub struct Config {
     pub speed_limit: u64,
     /// Separar en Videos, Audio, Imagenes, Documentos...
     pub by_type: bool,
+    /// Conexiones simultáneas por archivo directo (1 a 16).
+    pub connections: usize,
+    /// "http://usuario:clave@host:puerto" o "socks5://host:puerto"; vacío = sin proxy.
+    pub proxy: String,
 }
 
 impl Default for Config {
     fn default() -> Self {
         let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
-        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false }
+        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new() }
     }
 }
 
 pub fn config_path() -> PathBuf {
-    let base = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"));
+    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| {
+        let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+        if cfg!(target_os = "macos") {
+            home.join("Library").join("Application Support")
+        } else {
+            home.join(".config")
+        }
+    });
     base.join("Descargalo").join("config.json")
 }
 
@@ -79,8 +88,16 @@ impl Manager {
             on_new: Mutex::new(None),
             updater: Mutex::new(Default::default()),
         });
+        manager.apply_network();
+        ytdlp::clean_temporary();
         history::autosave(manager.clone());
         manager
+    }
+
+    pub fn apply_network(&self) {
+        let c = self.config.lock().unwrap();
+        http::CONNECTIONS.store(c.connections, Ordering::Relaxed);
+        *http::PROXY.write().unwrap() = c.proxy.trim().to_string();
     }
 
     pub fn save_history(&self) {
@@ -285,13 +302,17 @@ impl Manager {
                 job.generation.fetch_add(1, Ordering::SeqCst);
                 let path = job.info.lock().unwrap().path.clone();
                 let part = path.filter(|_| job.req.kind == "direct").map(|p| util::part_path(&p));
-                let tmp = ytdlp::staging(&self.job_dir(&job), job.id);
+                let dir = self.job_dir(&job);
+                // Con carpetas por tipo, el temporal del video queda dentro de Videos o Audio.
+                let temporary = [dir.clone(), dir.join("Videos"), dir.join("Audio")].map(|d| ytdlp::staging(&d, job.id));
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_secs(1));
                     if let Some(p) = part {
                         let _ = std::fs::remove_file(p);
                     }
-                    let _ = std::fs::remove_dir_all(tmp);
+                    for tmp in temporary {
+                        let _ = std::fs::remove_dir_all(tmp);
+                    }
                 });
             }
         }

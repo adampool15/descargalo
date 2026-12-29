@@ -147,9 +147,21 @@
       i.oninput = () => (opts[key] = i.value);
       return i;
     };
-    cut.append("Recorte", field("start", "0:00"), "a", field("end", "final"));
+    const from = field("start", "0:00"), to = field("end", "final");
+    cut.append("Recorte", from, "a", to);
+    // Marcar el fragmento mientras se ve el video, sin escribir tiempos.
+    const marks = document.createElement("div");
+    marks.className = "cut";
+    const clock = (s) => {
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = String(Math.floor(s % 60)).padStart(2, "0");
+      return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+    };
+    const mark = (text, key, input) => link(text, () => {
+      if (video) opts[key] = input.value = clock(video.currentTime);
+    });
+    marks.append(mark("⇤ Desde aquí", "start", from), mark("Hasta aquí ⇥", "end", to));
     if (withSubs) box.append(label);
-    box.append(cut);
+    box.append(cut, marks);
     return box;
   }
 

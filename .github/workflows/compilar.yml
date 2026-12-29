@@ -1,0 +1,49 @@
+name: compilar
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "mac/**", "extension/**", ".github/workflows/**"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd app && cargo test --release
+      - run: for f in extension/*.js; do node --check "$f"; done
+  macos:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd app && cargo test --release
+      - run: ./mac/build.sh
+      - name: Comprobar que la app arranca y responde
+        run: |
+          BIN=dist/Descargalo.app/Contents/MacOS/descargalo
+          lipo -archs "$BIN"
+          "$BIN" --headless & PID=$!
+          sleep 3
+          curl -s -X POST -H "Origin: chrome-extension://goepaebblggclofakcahhbonfpafhacm" http://127.0.0.1:47800/ping | grep descargalo
+          kill $PID
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Descargalo-macOS
+          path: dist/Descargalo-macOS.dmg
+      - name: Publicar la versión en GitHub Releases
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' app/Cargo.toml)
+          awk -v v="## $VERSION" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > /tmp/notas.md
+          FILES="descargas/Descargalo-Setup.exe descargas/Descargalo-Extension.zip dist/Descargalo-macOS.dmg"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" dist/Descargalo-macOS.dmg --clobber
+          else
+            gh release create "v$VERSION" $FILES --target "$GITHUB_SHA" --title "Descárgalo $VERSION" --notes-file /tmp/notas.md
+          fi

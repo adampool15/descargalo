@@ -24,6 +24,14 @@ fn search_dirs() -> Vec<PathBuf> {
     if let Some(l) = std::env::var_os("LOCALAPPDATA") {
         dirs.push(PathBuf::from(l).join("Microsoft").join("WinGet").join("Links"));
     }
+    // En macOS una app abierta desde Finder no hereda el PATH de la terminal.
+    if cfg!(unix) {
+        dirs.extend(["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"].map(PathBuf::from));
+        if let Some(home) = std::env::var_os("HOME") {
+            let home = PathBuf::from(home);
+            dirs.extend([home.join(".local/bin"), home.join(".deno/bin")]);
+        }
+    }
     dirs
 }
 
@@ -33,6 +41,8 @@ pub fn hidden(cmd: &mut Command) -> &mut Command {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(cmd, 0); // para cerrar también a FFmpeg
     cmd
 }
 
@@ -40,7 +50,7 @@ fn kill_tree(pid: u32) {
     if cfg!(windows) {
         let _ = hidden(Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()])).output();
     } else {
-        let _ = Command::new("kill").arg(pid.to_string()).output();
+        let _ = Command::new("kill").args(["-s", "TERM", "--", &format!("-{pid}")]).output();
     }
 }
 
@@ -65,6 +75,16 @@ fn netscape(cookies: &[Cookie]) -> String {
         ));
     }
     out
+}
+
+/// Borra archivos de sesión que quedaron si la app se cerró de golpe.
+pub fn clean_temporary() {
+    for e in std::fs::read_dir(std::env::temp_dir()).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.starts_with("descargalo-") && name.ends_with(".txt") {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
 }
 
 struct TempFile(PathBuf);
@@ -203,6 +223,10 @@ fn tool_command(ytdlp: &Path) -> Command {
     if let Some(ff) = find_tool("ffmpeg").and_then(|p| p.parent().map(Path::to_path_buf)) {
         cmd.arg("--ffmpeg-location").arg(ff);
     }
+    let proxy = crate::http::PROXY.read().unwrap().clone();
+    if !proxy.is_empty() {
+        cmd.args(["--proxy", &proxy]);
+    }
     if let Ok(path) = std::env::join_paths(search_dirs()) {
         cmd.env("PATH", path);
     }
@@ -221,8 +245,9 @@ fn add_session(cmd: &mut Command, req: &Request, tag: &str) -> Result<Option<Tem
         return Ok(None);
     }
     let p = std::env::temp_dir().join(format!("descargalo-{}-{tag}.txt", std::process::id()));
+    let _ = std::fs::remove_file(&p);
     let mut opts = std::fs::OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
+    opts.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
     opts.open(&p)
@@ -333,7 +358,7 @@ fn summarize(json: &serde_json::Value) -> serde_json::Value {
 }
 
 fn run(job: &Job, dir: &Path, generation: u64, url: &str, is_fallback: bool, subs: bool) -> Result<bool, String> {
-    let ytdlp = find_tool("yt-dlp").ok_or("Falta yt-dlp. Ejecuta 'Instalar componentes' desde el menú Inicio")?;
+    let ytdlp = find_tool("yt-dlp").ok_or(if cfg!(windows) { "Falta yt-dlp. Ejecuta 'Instalar componentes' desde el menú Inicio" } else { "Falta yt-dlp. Instálalo con: brew install yt-dlp ffmpeg deno" })?;
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Err("Solo se admiten direcciones http y https".into());
     }
@@ -360,7 +385,7 @@ fn run(job: &Job, dir: &Path, generation: u64, url: &str, is_fallback: bool, sub
 
     let mut cmd = base_command(&ytdlp);
     cmd.args(["--newline", "--progress", "--no-simulate", "--windows-filenames", "--embed-metadata", "--no-mtime"])
-        .args(["-N", "8", "--retries", "10", "--fragment-retries", "10"])
+        .args(["-N", &crate::http::CONNECTIONS.load(Ordering::Relaxed).clamp(1, 16).to_string(), "--retries", "10", "--fragment-retries", "10"])
         .args(["--progress-template", "download:BJP|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s"])
         .args(["--print", "before_dl:BJM|%(.{title,uploader,duration,height,thumbnail})j"])
         .args(format_args(&req.kind, &req.quality))

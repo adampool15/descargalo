@@ -5,14 +5,14 @@
 # Descárgalo
 
 **Descarga video, audio, imágenes y texto desde las páginas que estás viendo.**
-Aplicación en Rust para Windows y extensión para Brave y Chrome.
+Aplicación en Rust para Windows y macOS, con extensión para Brave y Chrome.\nSin anuncios, sin cuentas y sin telemetría.
 
-![Versión](https://img.shields.io/badge/versión-1.4.0-2563eb)
-![Plataforma](https://img.shields.io/badge/Windows-10%20y%2011-0ea5e9)
+![Versión](https://img.shields.io/badge/versión-1.5.0-2563eb)
+![Plataforma](https://img.shields.io/badge/Windows%2010%2F11-·%20macOS%2011%2B-0ea5e9)\n[![Compilación](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml/badge.svg)](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml)
 ![Rust](https://img.shields.io/badge/Rust-egui-dea584)
 ![Licencia](https://img.shields.io/badge/licencia-MIT-22c55e)
 
-[**Descargar instalador**](https://github.com/adampool15/descargalo/raw/main/descargas/Descargalo-Setup.exe) · [**Descargar extensión**](https://github.com/adampool15/descargalo/raw/main/descargas/Descargalo-Extension.zip) · [Cambios](CHANGELOG.md)
+[**Windows**](https://github.com/adampool15/descargalo/raw/main/descargas/Descargalo-Setup.exe) · [**macOS**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-macOS.dmg) · [**Extensión**](https://github.com/adampool15/descargalo/raw/main/descargas/Descargalo-Extension.zip)\n\n[Instalación](#instalación) · [Cambios](CHANGELOG.md) · [Comparativa y hoja de ruta](docs/AUDITORIA.md)
 
 <img src="docs/aplicacion.png" width="760" alt="Ventana principal de Descárgalo">
 
@@ -21,12 +21,18 @@ Aplicación en Rust para Windows y extensión para Brave y Chrome.
 ## Qué hace
 
 - Botón sobre cada video para elegir calidad o MP3.
-- Descargas por partes con 8 conexiones, pausa y reanudación.
+- Descargas por partes (1 a 16 conexiones), pausa y reanudación verificada.\n- Proxy HTTP o SOCKS5.
 - YouTube y streaming HLS o DASH mediante [yt-dlp](https://github.com/yt-dlp/yt-dlp) y FFmpeg.
 - Listas de reproducción, subtítulos en `.srt` y recorte de fragmentos.
 - Una por una o en grupo: varios enlaces, imágenes marcadas, medios detectados.
 - Historial, carpetas por tipo y límite de velocidad.
 - Actualización automática de yt-dlp.
+
+## Recorta mientras miras
+
+<img src="docs/recorte.png" width="420" alt="Menú del botón con los campos de recorte">
+
+Pausa donde empieza tu fragmento y pulsa **Desde aquí**; repite con **Hasta aquí**. Solo se descarga ese tramo.
 
 ## El botón, a tu gusto
 
@@ -52,8 +58,16 @@ Cambia posición, tamaño, estilo y color, déjalo siempre visible, ocúltalo en
 
 Si tenías la versión anterior (Bajador), el instalador la quita y conserva la configuración y el historial. En el navegador pulsa **Recargar** en la extensión. Si prefieres cargarla desde la carpeta nueva, quítala y vuelve a cargarla (se pierden sus ajustes).
 
+### macOS
+1. Instala los componentes con [Homebrew](https://brew.sh): `brew install yt-dlp ffmpeg deno`
+2. Abre `Descargalo-macOS.dmg` y arrastra Descárgalo a Aplicaciones.
+3. La primera vez, clic derecho sobre la app y **Abrir**. La app no está notarizada por Apple; si macOS la bloquea, ve a **Ajustes del Sistema > Privacidad y seguridad > Abrir de todos modos**.
+4. Carga la extensión desde `Descargalo-Extension.zip` descomprimido.
+
+La versión de Mac se compila y arranca automáticamente en los servidores de GitHub. Todavía nadie la ha usado en un Mac real.
+
 ### Solo la extensión
-Descomprime `Descargalo-Extension.zip` y cárgalo igual que en el paso 3.
+Descomprime `Descargalo-Extension.zip` y cárgalo como en el paso 3 de Windows.
 
 | Función | Solo extensión | Con la aplicación |
 |---|:---:|:---:|
@@ -80,20 +94,20 @@ En Linux, con `mingw-w64`, `nsis`, `zip` y el destino `x86_64-pc-windows-gnu`:
 ./build.sh
 ```
 
-En Windows, con [Rust](https://rustup.rs): `cd app && cargo build --release` (la compilación del icono necesita `windres` de mingw-w64 en el PATH).
+En macOS: `./mac/build.sh`\n\nEn Windows, con [Rust](https://rustup.rs): `cd app && cargo build --release` (la compilación del icono necesita `windres` de mingw-w64 en el PATH).
 
 ## Estado del proyecto
 
-Probado en Linux con páginas de prueba locales. Falta validar a fondo en Windows, Brave, YouTube y sitios reales. Si algo falla, abre un [issue](https://github.com/adampool15/descargalo/issues).
+Pruebas automáticas en Linux y macOS, y pruebas manuales en Linux con páginas locales. Falta validar a fondo en Windows, Mac, Brave, YouTube y sitios reales. Si algo falla, abre un [issue](https://github.com/adampool15/descargalo/issues).
 
-## Ideas para próximas versiones
+## Hoja de ruta
 
-- Programar descargas a una hora.
-- Icono en la bandeja del sistema y aviso al terminar.
-- Transcripción de audio y video a texto.
-- Versión para Firefox.
-- Servidor MCP para pedir descargas desde un asistente de IA.
-- Tema claro e interfaz en inglés.
+1. Cola programada y acción al terminar.
+2. Icono en la bandeja y aviso al terminar.
+3. Verificación SHA-256 y renovar enlaces vencidos.
+4. Versión para Firefox e interfaz en inglés.
+
+El detalle y el porqué están en [docs/AUDITORIA.md](docs/AUDITORIA.md).
 
 ## Uso responsable
 

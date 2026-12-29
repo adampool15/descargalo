@@ -81,7 +81,7 @@ fn icon_image() -> Option<image::RgbaImage> {
 
 pub fn run(manager: Arc<Manager>, minimized: bool) -> eframe::Result<()> {
     let mut viewport = egui::ViewportBuilder::default()
-        .with_inner_size([960.0, 660.0])
+        .with_inner_size([980.0, 700.0])
         .with_min_inner_size([780.0, 500.0])
         .with_app_id("descargalo");
     if let Some(i) = icon_image() {
@@ -190,7 +190,15 @@ fn open_path(path: &std::path::Path, select: bool) {
         }
         let _ = c.spawn();
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let mut c = Command::new("open");
+        if select {
+            c.arg("-R");
+        }
+        let _ = c.arg(path).spawn();
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = (select, Command::new("xdg-open").arg(path).spawn());
     }
@@ -509,6 +517,28 @@ impl App {
                 drop(c);
                 self.manager.save_config();
             }
+            ui.add_space(16.0);
+            let (mut connections, mut proxy) = {
+                let c = self.manager.config.lock().unwrap();
+                (c.connections, c.proxy.clone())
+            };
+            ui.label(RichText::new("Conexiones").color(MUTED)).on_hover_text("Conexiones simultáneas por archivo");
+            let changed = ui.add(egui::DragValue::new(&mut connections).range(1..=16)).changed();
+            ui.add_space(16.0);
+            ui.label(RichText::new("Proxy").color(MUTED));
+            let typed = ui
+                .add(egui::TextEdit::singleline(&mut proxy).hint_text("sin proxy").desired_width(150.0))
+                .on_hover_text("Ejemplos: http://host:8080 o socks5://host:1080")
+                .changed();
+            if changed || typed {
+                {
+                    let mut c = self.manager.config.lock().unwrap();
+                    c.connections = connections;
+                    c.proxy = proxy;
+                }
+                self.manager.apply_network();
+                self.manager.save_config();
+            }
         });
     }
 
@@ -659,7 +689,8 @@ impl eframe::App for App {
             if !self.missing.is_empty() {
                 egui::Frame::none().fill(FIELD).rounding(8.0).stroke(Stroke::new(1.0_f32, WARN)).inner_margin(10.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(format!("Faltan componentes: {}. Abre \"Instalar componentes\" en el menú Inicio.", self.missing.join(", ")));
+                    let how = if cfg!(windows) { "Abre \"Instalar componentes\" en el menú Inicio." } else { "En Terminal: brew install yt-dlp ffmpeg deno" };
+                    ui.label(format!("Faltan componentes: {}. {how}", self.missing.join(", ")));
                 });
             }
             ui.add_space(4.0);
@@ -702,6 +733,11 @@ impl eframe::App for App {
 }
 
 fn pick_folder() -> Option<std::path::PathBuf> {
+    if cfg!(target_os = "macos") {
+        let out = Command::new("osascript").args(["-e", "POSIX path of (choose folder)"]).output().ok()?;
+        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        return (!s.is_empty()).then(|| s.into());
+    }
     if !cfg!(windows) {
         return None;
     }

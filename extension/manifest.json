@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Descárgalo",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Descarga video, audio, imágenes y texto. Funciona sola con archivos directos; con la aplicación Descárgalo, con todo lo demás.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAknlClMKBaluuNab0uZZlFeb3j04tAOr3HzZwYoJHLpYfwI5Cjz+ok5Nm0YxermwGhnxIdlGn3vfDqs0ZeCU8hXpGZ2yiOKJL2MyMZ65RV5FJgkY5/pVOQ4i4dkG9xEo4nOMrzi7vl4dm6wiyMcqFuSNCBVRoPJtUYo/xG2Wt4rlCZJgJKGIdB6d/dOZHKLlaWL+WMzS//JYTL3ixhiSQpZNhexc46TktLzWnYUW0JYmqTNd0auKc3yPNCt9yB0TqsfzzjAbTqIeTghg71nrKzaF+GAFpqQic616jsNqmPJ75lxq9Hq+TG922W4GZLpLvHWgJb5Owj0w53Yp1LQSo7QIDAQAB",
   "minimum_chrome_version": "111",

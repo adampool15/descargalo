@@ -1,5 +1,16 @@
 # Cambios
 
+## 1.5.0
+- Versión para macOS 11 o superior (Apple Silicon e Intel).
+- Recorte sin escribir tiempos: botones "Desde aquí" y "Hasta aquí" sobre el video.
+- Conexiones por archivo (1 a 16) y proxy HTTP o SOCKS5.
+- Al reanudar se comprueba que el archivo del servidor no haya cambiado.
+- El avance se guarda durante la descarga, así un apagón no obliga a empezar de cero.
+- Dos descargas con el mismo nombre ya no se pisan.
+- Los archivos descargados quedan marcados como provenientes de Internet, para que el sistema avise antes de ejecutarlos.
+- La captura de descargas del navegador solo lo cancela cuando la aplicación ya está recibiendo el archivo.
+- Correcciones al cancelar videos con carpetas por tipo y al cerrar FFmpeg en macOS y Linux.
+
 ## 1.4.0
 - La aplicación pasa a llamarse Descárgalo (antes Bajador).
 - El instalador quita la versión anterior y conserva configuración e historial.

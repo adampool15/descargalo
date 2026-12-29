@@ -345,9 +345,27 @@ chrome.downloads.onCreated.addListener(async (item) => {
   if (!big && !known) return;
   try { await app("/ping"); } catch { return; } // sin la app, el navegador sigue normal
   const filename = (item.filename || "").split(/[\\/]/).pop();
+  // El navegador solo se cancela cuando la aplicación ya está recibiendo el archivo.
+  await chrome.downloads.pause(item.id).catch(() => {});
   const result = await send({ kind: "direct", url, referer: item.referrer || "", filename });
-  if (result.ok) {
+  if (result.ok && (await started(result.id))) {
     await chrome.downloads.cancel(item.id).catch(() => {});
     await chrome.downloads.erase({ id: item.id }).catch(() => {});
+  } else {
+    if (result.id) await app("/cancel", { id: result.id }).catch(() => {});
+    await chrome.downloads.resume(item.id).catch(() => {});
   }
 });
+
+/** Espera hasta 10 s a que lleguen datos; los enlaces de un solo uso o por formulario fallan aquí. */
+async function started(id) {
+  for (let i = 0; i < 20; i++) {
+    const job = (await app("/status").catch(() => ({ jobs: [] }))).jobs.find((j) => j.id === id);
+    if (job && (job.state === "done" || (job.state === "running" && job.done > 0))) return true;
+    if (!job || job.state === "failed" || job.state === "cancelled") return false;
+    // En cola o pausada: la aplicación ya la tiene y la descargará después.
+    if (job.state === "queued" || job.state === "paused") return true;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return false;
+}
