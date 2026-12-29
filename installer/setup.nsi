@@ -3,6 +3,13 @@ Unicode true
 Name "Descárgalo"
 OutFile "Descargalo-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Descargalo"
+BrandingText "Diesan · diesan.pages.dev"
+VIProductVersion "1.6.0.0"
+VIAddVersionKey /LANG=1034 "ProductName" "Descárgalo"
+VIAddVersionKey /LANG=1034 "CompanyName" "Diesan"
+VIAddVersionKey /LANG=1034 "LegalCopyright" "© 2026 Diego Sánchez (Diesan)"
+VIAddVersionKey /LANG=1034 "FileDescription" "Instalador de Descárgalo"
+VIAddVersionKey /LANG=1034 "FileVersion" "1.6.0"
 RequestExecutionLevel user
 !define MUI_ICON "descargalo.ico"
 !define MUI_UNICON "descargalo.ico"
@@ -74,7 +81,9 @@ Section "Descárgalo" S1
   System::Call "shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)"
   WriteUninstaller "$INSTDIR\desinstalar.exe"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "Descárgalo"
-  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "1.5.0"
+  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "1.6.0"
+  WriteRegStr HKCU "${UNKEY}" "Publisher" "Diesan"
+  WriteRegStr HKCU "${UNKEY}" "URLInfoAbout" "https://diesan.pages.dev"
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\descargalo.exe"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\desinstalar.exe"'
 SectionEnd

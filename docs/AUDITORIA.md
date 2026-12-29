@@ -1,9 +1,9 @@
 # Auditoría y comparativa (diciembre 2026)
 
 ## Alcance
-Se clonaron nueve proyectos y se buscaron sus funciones en el código, con lectura dirigida de sus README y archivos clave. No es una revisión línea por línea de esos proyectos ni se ejecutaron. El código de Descárgalo sí se revisó completo en la aplicación y en la lógica de la extensión.
+Se clonaron diez proyectos y se buscaron sus funciones en el código, con lectura dirigida de sus README y archivos clave. No es una revisión línea por línea de esos proyectos ni se ejecutaron. El código de Descárgalo sí se revisó completo en la aplicación y en la lógica de la extensión.
 
-La mayoría usa licencia GPL-3.0. Descárgalo es MIT: se toman ideas, no código.
+**Licencias.** GPL-3.0 es copyleft: quien distribuya una versión modificada debe publicar su código con la misma licencia. MIT es permisiva: cualquiera puede reutilizar el código, incluso en un producto cerrado, si conserva el aviso de autoría. Descárgalo usa MIT por ser la opción más simple y abierta al reutilizarlo; el autor puede cambiarla en versiones futuras. Por eso de los proyectos GPL se toman ideas, nunca código.
 
 ## Alternativas
 
@@ -18,6 +18,7 @@ La mayoría usa licencia GPL-3.0. Descárgalo es MIT: se toman ideas, no código
 | [Motrix Next](https://github.com/AnInsomniacy/motrix-next) | Tauri | MIT | Interfaz moderna y checksum |
 | [Surge](https://github.com/surge-downloader/Surge) | Go | MIT | Terminal, reparto dinámico de segmentos, espejos |
 | [XDM](https://github.com/subhra74/xdm) | Kotlin y Java | GPL-3.0 | Checksum, renovar enlaces vencidos |
+| [Prism](https://github.com/FortoGraphy/prism-download-manager) | Rust | MIT | Extensión en la tienda de Chrome y en Firefox, FTP, HLS, DASH, torrents, MCP, CLI, envío por red local, procedencia Sigstore |
 
 ## Lo que se corrigió en 1.5.0
 
@@ -32,23 +33,39 @@ La mayoría usa licencia GPL-3.0. Descárgalo es MIT: se toman ideas, no código
 | Baja | En macOS y Linux, cancelar no cerraba FFmpeg | Proceso huérfano |
 | Baja | Un cierre brusco podía dejar el archivo temporal de cookies | Sesión en la carpeta temporal |
 
+## Lo que piden los usuarios
+
+Fuentes: blogs comparativos, AlternativeTo, incidencias de GitHub, reseñas de extensiones y Lemmy. Las búsquedas devolvieron muy poco contenido directo de Reddit y 4chan, así que esta lista es orientativa y no mide cuántos piden cada cosa.
+
+| Pedido | Estado en Descárgalo |
+|---|---|
+| Colas y programador | Hecho en 1.6.0 (una hora de inicio) |
+| Lote y captura de enlaces | Hecho en 1.6.0 |
+| Reanudar de forma fiable y renovar enlaces vencidos | Hecho; renovar solo en archivos directos |
+| Portapapeles y verificación de huella | Hecho en 1.6.0 |
+| Botón sobre el video como IDM | Ya existía |
+| Firefox | Pendiente |
+| Vigilar un hilo de foro y bajar lo nuevo | Pendiente |
+| Ver el contenido de un ZIP antes de bajarlo | Pendiente |
+| Control desde el teléfono | No previsto |
+
+## Implementado en 1.6.0
+Lote, programador, acción al terminar, aviso, verificación SHA-256, cambio de enlace, portapapeles, MCP, autoría y firma de procedencia.
+
 ## Lo que sigue pendiente
 
-| Prioridad | Falta | Quién lo tiene | Esfuerzo |
-|---|---|---|---|
-| 1 | Firma de código en Windows y notarización en Mac | Mister DM firma en Windows | Trámite y, en Apple, cuota anual |
-| 1 | Pruebas en equipos reales y con sitios reales | Todos | Bajo |
-| 2 | Cola programada y apagar al terminar | AB DM, Brisk, XDM | Medio |
-| 2 | Bandeja del sistema y notificación | Casi todos | Medio |
-| 2 | Verificación SHA-256 | AB DM, Gopeed, XDM | Bajo |
-| 2 | Renovar un enlace vencido sin perder el avance | XDM | Medio |
-| 2 | Las cookies no se guardan, así que reanudar tras reiniciar falla en sitios con sesión | | Medio |
-| 3 | Reparto dinámico de segmentos y espejos | Surge, Gopeed, Mister DM | Medio |
-| 3 | Monitor del portapapeles | Ghost, Motrix Next, Surge | Bajo |
-| 3 | Firefox e interfaz en inglés | Varios | Medio |
-| No recomendado por ahora | Torrents, FTP y eD2k | Ghost, Mister DM, Motrix | Alto, y cambia el propósito |
+| Prioridad | Falta | Motivo |
+|---|---|---|
+| 1 | Pruebas en Windows, Mac, Brave, YouTube y sitios reales | Solo se probó en Linux |
+| 1 | Certificado de Windows y notarización en Mac | Cuestan dinero o requieren solicitud y verificación de identidad |
+| 2 | Icono en la bandeja | Sin un Windows real para probar, hay riesgo de dejar la ventana inaccesible |
+| 2 | Cookies que sobrevivan a un reinicio | Exige guardarlas cifradas |
+| 3 | Firefox e interfaz en inglés | No se pudo probar en Firefox |
+| 3 | Reparto dinámico de segmentos y espejos | Esfuerzo medio, beneficio según el servidor |
+| No recomendado | Torrents, FTP y eD2k | Alto esfuerzo y cambia el propósito |
 
 ## Riesgos aceptados
 - Cualquier programa de tu propio equipo puede hablar con el puerto local si imita el origen de la extensión.
 - La extensión pide acceso a todos los sitios y a las cookies. Es necesario para detectar video y descargar con tu sesión.
-- Los instaladores no están firmados.
+- Con MCP activado, la comprobación de dirección pública no cubre las redirecciones de videos (yt-dlp) ni un DNS que cambie entre la comprobación y la conexión.
+- Los instaladores tienen firma de procedencia, no certificado de Windows ni de Apple.

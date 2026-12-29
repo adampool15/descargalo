@@ -51,6 +51,9 @@ fn get(agent: &ureq::Agent, req: &Request, start: &str, range: Option<(u64, u64)
         if !matches!(url.scheme(), "http" | "https") {
             return Err("Solo se admiten direcciones http y https".into());
         }
+        if req.agent {
+            crate::security::public_url(&url)?;
+        }
         let mut r = agent.get(url.as_str()).set("Accept", "*/*").set("Accept-Encoding", "identity");
         if !req.user_agent.is_empty() {
             r = r.set("User-Agent", &req.user_agent);
@@ -296,9 +299,40 @@ pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> 
     if !left.is_empty() {
         return Err(error.into_inner().unwrap());
     }
-    std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
-    mark_downloaded(&path);
+    finish(job, &part, &path)?;
     Ok(true)
+}
+
+pub fn sha256_file(path: &Path) -> std::io::Result<String> {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    let mut file = File::open(path)?;
+    let mut buf = vec![0u8; 256 * 1024];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buf[..n]);
+    }
+    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Comprueba la huella antes de dar el archivo por bueno.
+fn finish(job: &Job, part: &Path, path: &Path) -> Result<(), String> {
+    let expected = job.req.sha256.trim();
+    if !expected.is_empty() {
+        job.info.lock().unwrap().message = "Verificando SHA-256...".into();
+        let real = sha256_file(part).map_err(|e| e.to_string())?;
+        if !real.eq_ignore_ascii_case(expected) {
+            let _ = std::fs::remove_file(part);
+            job.info.lock().unwrap().chunks.clear();
+            return Err("El SHA-256 no coincide: el archivo está dañado o no es el esperado. Se descartó".into());
+        }
+    }
+    std::fs::rename(part, path).map_err(|e| e.to_string())?;
+    mark_downloaded(path);
+    Ok(())
 }
 
 fn range_total(resp: &ureq::Response) -> Option<u64> {
@@ -380,8 +414,7 @@ fn single(job: &Job, resp: ureq::Response, path: &Path, generation: u64) -> Resu
         return Err("La descarga quedó incompleta".into());
     }
     drop(file);
-    std::fs::rename(&part, path).map_err(|e| e.to_string())?;
-    mark_downloaded(path);
+    finish(job, &part, path)?;
     Ok(true)
 }
 
@@ -403,13 +436,13 @@ pub fn decode(data: &[u8]) -> Option<crate::job::Thumb> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::job::Job;
     use std::sync::Arc;
 
     /// Servidor local con soporte de rangos; su contenido se puede cambiar.
-    fn serve(data: Arc<Mutex<(Vec<u8>, &'static str)>>) -> String {
+    pub(crate) fn serve(data: Arc<Mutex<(Vec<u8>, &'static str)>>) -> String {
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
         let url = format!("http://{}/dato.bin", server.server_addr().to_ip().unwrap());
         std::thread::spawn(move || {
@@ -459,6 +492,19 @@ mod tests {
         *data.lock().unwrap() = (vec![2u8; 3_000_000], "\"b\"");
         assert!(download(&job, &dir, 0).unwrap());
         assert!(std::fs::read(&path).unwrap() == vec![2u8; 3_000_000]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn huella_correcta_e_incorrecta() {
+        let url = serve(Arc::new(Mutex::new((b"abc".to_vec(), "\"h\""))));
+        let dir = folder("huella");
+        let good = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        let job = Job::new(1, Request { kind: "direct".into(), url: url.clone(), sha256: good.to_uppercase(), ..Default::default() });
+        assert!(download(&job, &dir, 0).unwrap());
+        let job = Job::new(2, Request { kind: "direct".into(), url, sha256: "0".repeat(64), ..Default::default() });
+        assert!(download(&job, &dir, 0).unwrap_err().contains("no coincide"));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

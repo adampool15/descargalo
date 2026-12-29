@@ -3,4 +3,3 @@ app/target/
 *.zip
 installer/descargalo.exe
 dist/
-!descargas/*

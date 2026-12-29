@@ -8,13 +8,13 @@
 Aplicación en Rust para Windows y macOS, con extensión para Brave y Chrome.
 Sin anuncios, sin cuentas y sin telemetría.
 
-![Versión](https://img.shields.io/badge/versión-1.5.0-2563eb)
+![Versión](https://img.shields.io/badge/versión-1.6.0-2563eb)
 ![Plataforma](https://img.shields.io/badge/Windows%2010%2F11-·%20macOS%2011%2B-0ea5e9)
 [![Compilación](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml/badge.svg)](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml)
 ![Rust](https://img.shields.io/badge/Rust-egui-dea584)
 ![Licencia](https://img.shields.io/badge/licencia-MIT-22c55e)
 
-[**Windows**](https://github.com/adampool15/descargalo/raw/main/descargas/Descargalo-Setup.exe) · [**macOS**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-macOS.dmg) · [**Extensión**](https://github.com/adampool15/descargalo/raw/main/descargas/Descargalo-Extension.zip)
+[**Windows**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-Setup.exe) · [**macOS**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-macOS.dmg) · [**Extensión**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-Extension.zip)
 
 [Instalación](#instalación) · [Cambios](CHANGELOG.md) · [Comparativa y hoja de ruta](docs/AUDITORIA.md)
 
@@ -31,6 +31,11 @@ Sin anuncios, sin cuentas y sin telemetría.
 - Listas de reproducción, subtítulos en `.srt` y recorte de fragmentos.
 - Una por una o en grupo: varios enlaces, imágenes marcadas, medios detectados.
 - Historial, carpetas por tipo y límite de velocidad.
+- **Descarga en lote:** pega una lista o arrastra un `.txt`, con rangos como `foto[01-20].jpg` y huella SHA-256 opcional.
+- Cola programada a una hora y suspender o apagar al terminar.
+- Cambiar un enlace vencido sin perder lo descargado (archivos directos).
+- Verificación SHA-256 y aviso de enlaces copiados (desactivado de fábrica).
+- **Servidor MCP** para agentes de IA (desactivado de fábrica).
 - Actualización automática de yt-dlp.
 
 ## Recorta mientras miras
@@ -53,10 +58,34 @@ Cambia posición, tamaño, estilo y color, déjalo siempre visible, ocúltalo en
 | `Alt+Shift+M` | Descargar en MP3 |
 | `Alt+Shift+H` | Activar o desactivar el botón |
 
+## Agentes de IA (MCP)
+
+1. En la aplicación abre **Ajustes** y activa **Permitir agentes de IA (MCP)**.
+2. Pulsa **Copiar configuración MCP** y pégala en tu cliente (Claude Desktop, Claude Code, Cursor u otro).
+3. El agente dispone de tres herramientas: `descargar` (hasta 100 enlaces), `estado` y `cancelar`.
+
+Límites:
+
+- Solo direcciones públicas de Internet. No `localhost`, red interna ni archivos del equipo.
+- Cada agente ve y cancela únicamente lo que pidieron agentes. No borra ni abre archivos.
+- Las descargas van a la carpeta `Agentes`.
+- La aplicación exige un token aleatorio guardado en tu equipo.
+- En videos, que procesa yt-dlp, solo se comprueba la dirección inicial y no sus redirecciones.
+
+## Comprobar que el archivo es auténtico
+
+Las versiones desde la 1.6.0 las compila GitHub Actions y llevan firma de procedencia (Sigstore). Con [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify Descargalo-Setup.exe --repo adampool15/descargalo
+```
+
+También puedes comparar la huella con `SHA256SUMS.txt` de la [versión publicada](https://github.com/adampool15/descargalo/releases/latest). Esto **no** es una firma Authenticode ni de Apple, así que Windows y macOS siguen mostrando su aviso.
+
 ## Instalación
 
 ### Aplicación y extensión
-1. Ejecuta `Descargalo-Setup.exe`. Si Windows muestra "Windows protegió su PC", pulsa **Más información** y **Ejecutar de todas formas** (el instalador no está firmado).
+1. Ejecuta `Descargalo-Setup.exe`. Si Windows muestra "Windows protegió su PC", pulsa **Más información** y **Ejecutar de todas formas** (el instalador no tiene certificado de Windows).
 2. Deja marcada la instalación de componentes (yt-dlp, FFmpeg y Deno).
 3. Abre `brave://extensions` o `chrome://extensions`, activa **Modo de desarrollador**, pulsa **Cargar descomprimida** y elige `%LOCALAPPDATA%\Programs\Descargalo\extension`.
 4. Recarga las pestañas abiertas.
@@ -109,10 +138,10 @@ Pruebas automáticas en Linux y macOS, y pruebas manuales en Linux con páginas 
 
 ## Hoja de ruta
 
-1. Cola programada y acción al terminar.
-2. Icono en la bandeja y aviso al terminar.
-3. Verificación SHA-256 y renovar enlaces vencidos.
-4. Versión para Firefox e interfaz en inglés.
+1. Pruebas en equipos y sitios reales.
+2. Icono en la bandeja.
+3. Versión para Firefox e interfaz en inglés.
+4. Certificado de firma para Windows y notarización en Mac.
 
 El detalle y el porqué están en [docs/AUDITORIA.md](docs/AUDITORIA.md).
 
@@ -124,4 +153,4 @@ Descarga solo contenido propio, libre o para el que tengas permiso. Respeta los 
 
 Usa [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org), [Deno](https://deno.com) y [egui](https://github.com/emilk/egui). Cada uno tiene su propia licencia.
 
-Descárgalo se publica con licencia [MIT](LICENSE).
+Creado por **Diego Sánchez (Diesan)** · [diesan.pages.dev](https://diesan.pages.dev). Se publica con licencia [MIT](LICENSE).

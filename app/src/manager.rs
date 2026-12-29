@@ -20,12 +20,16 @@ pub struct Config {
     pub connections: usize,
     /// "http://usuario:clave@host:puerto" o "socks5://host:puerto"; vacío = sin proxy.
     pub proxy: String,
+    /// Avisar cuando se copie un enlace descargable.
+    pub clipboard: bool,
+    /// Permitir órdenes de agentes de IA (MCP).
+    pub agents: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
         let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
-        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new() }
+        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false }
     }
 }
 
@@ -70,6 +74,8 @@ pub struct Manager {
     /// Lo registra la interfaz para redibujarse y venir al frente.
     pub on_new: Mutex<Option<Box<dyn Fn() + Send>>>,
     pub updater: Mutex<crate::update::Updater>,
+    /// Hasta esta hora la cola no arranca. No se guarda al cerrar.
+    pub start_at: Mutex<Option<chrono::DateTime<chrono::Local>>>,
 }
 
 impl Manager {
@@ -87,10 +93,16 @@ impl Manager {
             next_id: AtomicU64::new(next),
             on_new: Mutex::new(None),
             updater: Mutex::new(Default::default()),
+            start_at: Mutex::new(None),
         });
         manager.apply_network();
         ytdlp::clean_temporary();
         history::autosave(manager.clone());
+        let timer = manager.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            timer.release_if_due(chrono::Local::now());
+        });
         manager
     }
 
@@ -146,6 +158,12 @@ impl Manager {
             _ => return Err("Solicitud no válida".into()),
         }
         let mut req = req;
+        if !req.sha256.is_empty() && !(req.kind == "direct" && crate::batch::is_sha256(&req.sha256)) {
+            return Err("La huella SHA-256 solo se comprueba en archivos directos y tiene 64 caracteres".into());
+        }
+        if !req.fallback.starts_with("http") {
+            req.fallback.clear();
+        }
         req.title = util::clean_title(&req.title);
         if util::section(&req.start, &req.end)?.is_some() && req.kind == "direct" {
             // Recortar un archivo suelto también pasa por yt-dlp y FFmpeg.
@@ -170,8 +188,70 @@ impl Manager {
         Ok(id)
     }
 
+    /// Retiene la cola hasta la próxima vez que el reloj marque HH:MM.
+    pub fn program(&self, text: &str) -> Result<(), String> {
+        let when = next_time(text, chrono::Local::now()).ok_or("Escribe la hora como HH:MM, por ejemplo 23:30")?;
+        *self.start_at.lock().unwrap() = Some(when);
+        Ok(())
+    }
+
+    pub fn release_if_due(self: &Arc<Self>, now: chrono::DateTime<chrono::Local>) {
+        let due = self.start_at.lock().unwrap().is_some_and(|t| now >= t);
+        if due {
+            self.start_now();
+        }
+    }
+
+    pub fn start_now(self: &Arc<Self>) {
+        *self.start_at.lock().unwrap() = None;
+        self.schedule();
+    }
+
+    /// Cambia un enlace vencido conservando lo ya descargado. Si el archivo
+    /// del enlace nuevo no es el mismo, el motor empieza desde cero.
+    pub fn relink(self: &Arc<Self>, id: u64, url: &str) -> Result<(), String> {
+        let url = url.trim();
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            return Err("Pega un enlace http o https".into());
+        }
+        {
+            let mut jobs = self.jobs.lock().unwrap();
+            let slot = jobs.iter_mut().find(|j| j.id == id).ok_or("Esa descarga ya no está")?;
+            if slot.req.kind != "direct" || !matches!(slot.state(), PAUSED | FAILED | CANCELLED) {
+                return Err("Solo se cambia el enlace de un archivo pausado o con error".into());
+            }
+            let mut req = slot.req.clone();
+            req.url = url.to_string();
+            // La sesión anterior pertenecía al enlace viejo.
+            req.cookies.clear();
+            let job = Job::new(id, req);
+            job.state.store(PAUSED, Ordering::SeqCst);
+            job.done.store(slot.done.load(Ordering::SeqCst), Ordering::SeqCst);
+            job.total.store(slot.total.load(Ordering::SeqCst), Ordering::SeqCst);
+            {
+                let old = slot.info.lock().unwrap();
+                let mut new = job.info.lock().unwrap();
+                new.name = old.name.clone();
+                new.path = old.path.clone();
+                new.chunks = old.chunks.clone();
+                new.validator = old.validator.clone();
+                new.thumb = old.thumb.clone();
+                new.meta = old.meta.clone();
+            }
+            *slot = job;
+        }
+        let job = self.jobs.lock().unwrap().iter().find(|j| j.id == id).cloned();
+        if let Some(job) = job {
+            self.resume(&job);
+        }
+        Ok(())
+    }
+
     /// Arranca trabajos en cola mientras haya cupo.
     pub fn schedule(self: &Arc<Self>) {
+        if self.start_at.lock().unwrap().is_some() {
+            return;
+        }
         let jobs = self.jobs.lock().unwrap();
         let limit = self.config.lock().unwrap().parallel.max(1);
         let mut running = jobs.iter().filter(|j| j.state() == RUNNING).count();
@@ -342,6 +422,21 @@ pub fn fetch_thumbnail(job: Arc<Job>, url: String) {
     });
 }
 
+/// La próxima vez que sean las HH:MM: hoy o mañana.
+fn next_time(text: &str, now: chrono::DateTime<chrono::Local>) -> Option<chrono::DateTime<chrono::Local>> {
+    let time = chrono::NaiveTime::parse_from_str(text.trim(), "%H:%M").ok()?;
+    let mut day = now.date_naive();
+    for _ in 0..3 {
+        if let Some(when) = day.and_time(time).and_local_timezone(chrono::Local).earliest() {
+            if when > now {
+                return Some(when);
+            }
+        }
+        day = day.succ_opt()?;
+    }
+    None
+}
+
 fn save_text(job: &Job, dir: &std::path::Path) -> Result<bool, String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let title = if job.req.title.is_empty() { "pagina" } else { &job.req.title };
@@ -360,6 +455,55 @@ fn save_text(job: &Job, dir: &std::path::Path) -> Result<bool, String> {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn hora_programada() {
+        let now = chrono::Local::now();
+        let t = next_time("00:00", now).unwrap();
+        assert!(t > now && t - now <= chrono::Duration::hours(25));
+        assert!(next_time("25:00", now).is_none());
+    }
+
+    #[test]
+    fn programar_retiene_y_un_enlace_nuevo_continua() {
+        std::env::set_var("APPDATA", std::env::temp_dir().join(format!("dl-conf-r-{}", std::process::id())));
+        let dir = std::env::temp_dir().join(format!("dl-relink-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let url = crate::http::tests::serve(Arc::new(Mutex::new((vec![5u8; 3_000_000], "\"v\""))));
+        let m = Manager::new();
+        m.config.lock().unwrap().folder = dir.clone();
+        *m.start_at.lock().unwrap() = Some(chrono::Local::now() + chrono::Duration::hours(1));
+        let id = m.add(Request { kind: "direct".into(), url: url.clone(), ..Default::default() }).unwrap();
+        let job = m.jobs.lock().unwrap().iter().find(|j| j.id == id).cloned().unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(job.state(), QUEUED);
+        // Simula un enlace vencido con un tercio ya descargado.
+        m.stop(&job, FAILED);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("dato.bin");
+        let mut part = vec![5u8; 1_000_000];
+        part.resize(3_000_000, 0);
+        std::fs::write(crate::util::part_path(&path), part).unwrap();
+        job.total.store(3_000_000, Ordering::SeqCst);
+        {
+            let mut i = job.info.lock().unwrap();
+            i.path = Some(path.clone());
+            i.validator = "\"v\"".into();
+            i.chunks = vec![Chunk { pos: 1_000_000, end: 3_000_000 }];
+        }
+        m.relink(id, &url).unwrap();
+        m.release_if_due(chrono::Local::now() + chrono::Duration::hours(2));
+        let job = m.jobs.lock().unwrap().iter().find(|j| j.id == id).cloned().unwrap();
+        for _ in 0..100 {
+            if job.state() == DONE {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(job.state(), DONE, "{}", job.info.lock().unwrap().message);
+        assert!(std::fs::read(&path).unwrap() == vec![5u8; 3_000_000]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     /// Requiere el servidor de pruebas en 127.0.0.1:8765.
     #[test]

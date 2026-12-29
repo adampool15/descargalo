@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
+  <key>NSHumanReadableCopyright</key><string>© 2026 Diego Sánchez (Diesan) · diesan.pages.dev</string>
   <key>CFBundleName</key><string>Descárgalo</string>
   <key>CFBundleDisplayName</key><string>Descárgalo</string>
   <key>CFBundleIdentifier</key><string>io.github.adampool15.descargalo</string>

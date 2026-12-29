@@ -37,6 +37,16 @@ function row(text, job, thumb) {
 const nameOf = (u) => decodeURIComponent(new URL(u).pathname.split("/").pop() || u).slice(0, 80);
 const safeName = (u) => { try { return nameOf(u); } catch { return u.slice(0, 80); } };
 
+/** "foto[01-03].jpg" son tres enlaces; como máximo 300 por grupo. */
+function expandRange(url, out) {
+  const m = /\[(\d{1,9})-(\d{1,9})\]/.exec(url);
+  if (!m) return void (out.length < 300 && out.push(url));
+  const width = m[1].startsWith("0") ? m[1].length : 0;
+  for (let n = +m[1]; n <= +m[2] && out.length < 300; n++) {
+    expandRange(url.slice(0, m.index) + String(n).padStart(width, "0") + url.slice(m.index + m[0].length), out);
+  }
+}
+
 async function batch(jobs) {
   const r = await bg({ type: "batch", jobs: jobs.map((j) => ({ title: tab.title || "", referer: tab.url, ...j })) });
   msg(!r.ok ? r.error : `Enviadas: ${r.count}${r.failed ? `. No se pudieron: ${r.failed}` : ""}`);
@@ -298,7 +308,8 @@ async function init() {
   $("playlist").onclick = showPlaylist;
   $("linksGo").onclick = () => {
     const [kind, quality] = $("linksFormat").value.split(":");
-    const urls = $("links").value.split(/\s+/).filter((u) => /^https?:\/\//i.test(u));
+    const urls = [];
+    for (const u of $("links").value.split(/\s+/)) if (/^https?:\/\//i.test(u)) expandRange(u, urls);
     batch(urls.map((url) => ({ kind, quality, url, title: "", referer: "" })));
   };
   $("more").onclick = () => { showAll = !showAll; refresh(); };

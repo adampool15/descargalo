@@ -34,6 +34,9 @@ const MODES: [(&str, &str, &str); 8] = [
     ("Audio original", "audio", ""),
     ("Archivo directo", "direct", ""),
 ];
+const BATCH_FORMATS: [(&str, &str, &str); 5] =
+    [("Automático", "", ""), ("Archivo directo", "direct", ""), ("Video, mejor calidad", "video", ""), ("Video 720p", "video", "720"), ("Audio MP3", "audio", "mp3")];
+const AFTER: [&str; 3] = ["No hacer nada", "Suspender el equipo", "Apagar el equipo"];
 const TABS: [&str; 4] = ["Todas", "En curso", "Completadas", "Con error"];
 
 struct App {
@@ -54,6 +57,20 @@ struct App {
     selecting: bool,
     selected: HashSet<u64>,
     playlist: Option<Playlist>,
+    batch: Option<String>,
+    batch_format: usize,
+    settings: bool,
+    program: String,
+    /// 0 nada, 1 suspender, 2 apagar. No se guarda: se elige cada vez.
+    after: usize,
+    /// Hubo descargas en marcha desde que se eligió la acción.
+    armed: bool,
+    countdown: Option<Instant>,
+    relink: Option<(u64, String)>,
+    finished: usize,
+    copied: Arc<Mutex<Option<String>>>,
+    offer: Option<String>,
+    checksum: Arc<Mutex<Option<String>>>,
 }
 
 struct Entry {
@@ -69,6 +86,75 @@ struct Playlist {
     title: String,
     entries: Vec<Entry>,
     error: String,
+}
+
+/// Avisa cuando se copia un enlace a un archivo o a un video. Nunca descarga solo.
+fn watch_clipboard(manager: Arc<Manager>, found: Arc<Mutex<Option<String>>>, ctx: egui::Context) {
+    std::thread::spawn(move || {
+        let mut clipboard: Option<arboard::Clipboard> = None;
+        let mut last: Option<String> = None;
+        loop {
+            std::thread::sleep(Duration::from_millis(800));
+            if !manager.config.lock().unwrap().clipboard {
+                // Al reactivar no se ofrece lo que ya estaba copiado.
+                last = None;
+                clipboard = None;
+                continue;
+            }
+            if clipboard.is_none() {
+                clipboard = arboard::Clipboard::new().ok();
+            }
+            let Some(text) = clipboard.as_mut().and_then(|c| c.get_text().ok()) else { continue };
+            let text = text.trim().to_string();
+            let first = last.is_none();
+            if last.as_deref() == Some(text.as_str()) {
+                continue;
+            }
+            last = Some(text.clone());
+            if !first && downloadable(&text) {
+                *found.lock().unwrap() = Some(text);
+                ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
+                ctx.request_repaint();
+            }
+        }
+    });
+}
+
+fn downloadable(text: &str) -> bool {
+    const SITES: [&str; 8] = ["youtube.com", "youtu.be", "vimeo.com", "tiktok.com", "instagram.com", "x.com", "twitter.com", "facebook.com"];
+    if text.len() > 2000 || text.split_whitespace().count() != 1 || !(text.starts_with("http://") || text.starts_with("https://")) {
+        return false;
+    }
+    let host = url::Url::parse(text).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
+    crate::batch::is_file(text) || SITES.iter().any(|s| host == *s || host.ends_with(&format!(".{s}")))
+}
+
+/// Suspende o apaga el equipo con las herramientas del propio sistema.
+fn power(action: usize) {
+    let shutdown = action == 2;
+    let mut command;
+    if cfg!(windows) {
+        if shutdown {
+            command = Command::new("shutdown");
+            command.args(["/s", "/t", "0"]);
+        } else {
+            command = Command::new("powershell");
+            command.args(["-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)"]);
+        }
+    } else if cfg!(target_os = "macos") {
+        command = Command::new("osascript");
+        command.args(["-e", if shutdown { "tell application \"System Events\" to shut down" } else { "tell application \"System Events\" to sleep" }]);
+    } else {
+        command = Command::new("systemctl");
+        command.arg(if shutdown { "poweroff" } else { "suspend" });
+    }
+    let _ = hidden(&mut command).spawn();
+}
+
+/// Lo que se pega en la configuración de un cliente MCP (Claude Desktop, Cursor...).
+fn mcp_config() -> String {
+    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "descargalo".into());
+    serde_json::to_string_pretty(&serde_json::json!({ "mcpServers": { "descargalo": { "command": exe, "args": ["mcp"] } } })).unwrap_or_default()
 }
 
 fn missing_tools() -> Vec<&'static str> {
@@ -108,6 +194,8 @@ pub fn run(manager: Arc<Manager>, minimized: bool) -> eframe::Result<()> {
                 egui::ColorImage::from_rgba_unmultiplied(size, i.as_raw())
             });
             let logo = cc.egui_ctx.load_texture("logo", logo.unwrap_or_default(), egui::TextureOptions::LINEAR);
+            let copied = Arc::new(Mutex::new(None));
+            watch_clipboard(manager.clone(), copied.clone(), cc.egui_ctx.clone());
             Ok(Box::new(App {
                 manager,
                 url: String::new(),
@@ -126,6 +214,18 @@ pub fn run(manager: Arc<Manager>, minimized: bool) -> eframe::Result<()> {
                 selecting: false,
                 selected: HashSet::new(),
                 playlist: None,
+                batch: None,
+                batch_format: 0,
+                settings: false,
+                program: String::new(),
+                after: 0,
+                armed: false,
+                countdown: None,
+                relink: None,
+                finished: 0,
+                copied,
+                offer: None,
+                checksum: Arc::new(Mutex::new(None)),
             }))
         }),
     )
@@ -366,6 +466,212 @@ impl App {
         }
     }
 
+    fn batch_window(&mut self, ctx: &egui::Context) {
+        let Some(mut text) = self.batch.take() else { return };
+        // Arrastrar un .txt sobre la ventana añade sus enlaces.
+        for file in ctx.input(|i| i.raw.dropped_files.clone()) {
+            if let Some(path) = file.path.filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("txt"))) {
+                if path.metadata().is_ok_and(|m| m.len() < 2 << 20) {
+                    text.push('\n');
+                    text.push_str(&std::fs::read_to_string(path).unwrap_or_default());
+                }
+            }
+        }
+        let items = crate::batch::parse(&text);
+        let mut open = true;
+        let mut go = false;
+        egui::Window::new("Descarga por lote").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).open(&mut open).show(ctx, |ui| {
+            ui.set_width(560.0);
+            ui.label(RichText::new("Un enlace por línea, o arrastra aquí un archivo .txt.").color(MUTED));
+            ui.label(RichText::new("Rangos: https://sitio/foto[01-20].jpg. Para verificar un archivo, escribe su SHA-256 después del enlace.").small().color(MUTED));
+            egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                ui.add(egui::TextEdit::multiline(&mut text).desired_rows(10).desired_width(f32::INFINITY));
+            });
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt("batch-format").width(180.0).selected_text(BATCH_FORMATS[self.batch_format].0).show_ui(ui, |ui| {
+                    for (i, m) in BATCH_FORMATS.iter().enumerate() {
+                        ui.selectable_value(&mut self.batch_format, i, m.0);
+                    }
+                });
+                go = ui.add_enabled(!items.is_empty(), primary(&format!("Descargar {}", items.len()))).clicked();
+                if items.len() == crate::batch::MAX {
+                    ui.colored_label(WARN, format!("Máximo {} por lote", crate::batch::MAX));
+                }
+            });
+        });
+        if go {
+            let (_, kind, quality) = BATCH_FORMATS[self.batch_format];
+            self.notice.clear();
+            for item in items {
+                let mut req = self.request(item.url.clone());
+                (req.kind, req.quality) = match kind {
+                    "" if crate::batch::is_file(&item.url) || !item.sha256.is_empty() => ("direct".into(), String::new()),
+                    "" => ("video".into(), String::new()),
+                    _ => (kind.into(), quality.into()),
+                };
+                if req.kind == "direct" {
+                    req.sha256 = item.sha256;
+                }
+                // Un recorte escrito arriba no se aplica a todo un lote.
+                req.start.clear();
+                req.end.clear();
+                if let Err(e) = self.manager.add(req) {
+                    self.notice = e;
+                }
+            }
+            self.tab = 0;
+        } else if open {
+            self.batch = Some(text);
+        }
+    }
+
+    fn settings_window(&mut self, ctx: &egui::Context) {
+        if !self.settings {
+            return;
+        }
+        let mut open = true;
+        let mut c = self.manager.config.lock().unwrap().clone();
+        let mut changed = false;
+        egui::Window::new("Ajustes").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).open(&mut open).show(ctx, |ui| {
+            ui.set_width(460.0);
+            egui::Grid::new("ajustes").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+                ui.label("Conexiones por archivo");
+                changed |= ui.add(egui::DragValue::new(&mut c.connections).range(1..=16)).changed();
+                ui.end_row();
+                ui.label("Límite por descarga").on_hover_text("0 = sin límite. Se aplica a las que empiecen o se reanuden");
+                changed |= ui.add(egui::DragValue::new(&mut c.speed_limit).range(0..=1_000_000).speed(50).suffix(" KB/s")).changed();
+                ui.end_row();
+                ui.label("Proxy");
+                changed |= ui.add(egui::TextEdit::singleline(&mut c.proxy).hint_text("sin proxy").desired_width(220.0)).on_hover_text("http://host:8080 o socks5://host:1080").changed();
+                ui.end_row();
+            });
+            changed |= ui.checkbox(&mut c.by_type, "Separar en carpetas por tipo").changed();
+            changed |= ui.checkbox(&mut c.clipboard, "Ofrecer descargar los enlaces que copie").changed();
+            changed |= ui.checkbox(&mut c.auto_update, "Actualizar yt-dlp automáticamente").changed();
+            ui.horizontal(|ui| {
+                let (running, message) = {
+                    let u = self.manager.updater.lock().unwrap();
+                    (u.running, u.message.clone())
+                };
+                if ui.add_enabled(!running, egui::Button::new("Actualizar ahora")).clicked() {
+                    crate::update::start(self.manager.clone());
+                }
+                ui.label(RichText::new(message).small().color(MUTED));
+            });
+            ui.separator();
+            changed |= ui.checkbox(&mut c.agents, "Permitir agentes de IA (MCP)").changed();
+            ui.label(RichText::new("Solo pueden pedir descargas de Internet, ver las suyas y cancelarlas. No borran ni abren archivos.").small().color(MUTED));
+            if c.agents && ui.button("Copiar configuración MCP").clicked() {
+                ui.ctx().copy_text(mcp_config());
+                self.notice = "Configuración MCP copiada".into();
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("Descárgalo {} · Hecho por Diego Sánchez (Diesan)", env!("CARGO_PKG_VERSION"))).small().color(MUTED));
+                if ui.link("diesan.pages.dev").clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab("https://diesan.pages.dev"));
+                }
+            });
+        });
+        if changed {
+            if c.agents {
+                let _ = crate::security::token();
+            }
+            *self.manager.config.lock().unwrap() = c;
+            self.manager.apply_network();
+            self.manager.save_config();
+        }
+        self.settings = open;
+    }
+
+    /// Avisos al terminar y suspensión o apagado con cuenta atrás.
+    fn when_finished(&mut self, ctx: &egui::Context) {
+        let (done, busy, running) = {
+            let jobs = self.manager.jobs.lock().unwrap();
+            (
+                jobs.iter().filter(|j| j.state() == DONE).count(),
+                jobs.iter().any(|j| matches!(j.state(), QUEUED | RUNNING)),
+                jobs.iter().any(|j| j.state() == RUNNING),
+            )
+        };
+        if done > self.finished && !ctx.input(|i| i.focused) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
+        }
+        self.finished = done;
+        if self.after == 0 {
+            self.armed = false;
+            self.countdown = None;
+            return;
+        }
+        self.armed |= running;
+        if self.armed && !busy && self.countdown.is_none() {
+            self.countdown = Some(Instant::now() + Duration::from_secs(60));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+        if busy {
+            self.countdown = None;
+        }
+        let Some(end) = self.countdown else { return };
+        let left = end.saturating_duration_since(Instant::now()).as_secs();
+        let mut cancel = false;
+        egui::Window::new("Descargas terminadas").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
+            ui.label(format!("{} en {left} s", AFTER[self.after]));
+            cancel = ui.add(primary("Cancelar")).clicked();
+        });
+        if cancel || Instant::now() >= end {
+            if !cancel {
+                self.manager.save_history();
+                power(self.after);
+            }
+            self.after = 0;
+            self.armed = false;
+            self.countdown = None;
+        }
+    }
+
+    fn banners(&mut self, ui: &mut egui::Ui) {
+        let scheduled = *self.manager.start_at.lock().unwrap();
+        if let Some(when) = scheduled {
+            ui.horizontal(|ui| {
+                ui.colored_label(WARN, format!("La cola empezará el {}. Deja la aplicación abierta y el equipo encendido.", when.format("%d/%m a las %H:%M")));
+                if ui.button("Empezar ya").clicked() {
+                    self.manager.start_now();
+                }
+            });
+        }
+        if let Some(url) = self.copied.lock().unwrap().take() {
+            self.offer = Some(url);
+        }
+        if let Some(url) = self.offer.clone() {
+            ui.horizontal(|ui| {
+                ui.label("Enlace copiado:");
+                let short: String = url.chars().take(70).collect();
+                ui.label(RichText::new(short).color(MUTED)).on_hover_text(&url);
+                if ui.add(primary("Descargar")).clicked() {
+                    let mut req = self.request(url.clone());
+                    if crate::batch::is_file(&url) {
+                        req.kind = "direct".into();
+                        req.quality.clear();
+                    } else if req.kind == "direct" {
+                        req.kind = "video".into();
+                    }
+                    if let Err(e) = self.manager.add(req) {
+                        self.notice = e;
+                    }
+                    self.offer = None;
+                }
+                if ui.button("Ignorar").clicked() {
+                    self.offer = None;
+                }
+            });
+        }
+        if let Some(sum) = self.checksum.lock().unwrap().take() {
+            ui.ctx().copy_text(sum.clone());
+            self.notice = format!("SHA-256 copiado: {sum}");
+        }
+    }
+
     fn options(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.checkbox(&mut self.subs, "Subtítulos");
@@ -418,6 +724,10 @@ impl App {
                     self.manager.resume(j);
                 }
             }
+            if ui.button("Copiar enlaces").clicked() {
+                let links: Vec<&str> = targets.iter().map(|j| j.req.url.as_str()).filter(|u| !u.is_empty()).collect();
+                ui.ctx().copy_text(links.join("\n"));
+            }
             if self.selecting && ui.button(format!("Quitar{suffix}")).clicked() {
                 for j in &targets {
                     self.textures.remove(&j.id);
@@ -441,7 +751,7 @@ impl App {
             ui.add(egui::Image::new(&self.logo).fit_to_exact_size(vec2(32.0, 32.0)));
             ui.label(RichText::new("Descárgalo").heading().strong());
             ui.add_space(12.0);
-            let field_width = (ui.available_width() - 300.0).max(140.0);
+            let field_width = (ui.available_width() - 370.0).max(140.0);
             let field = ui.add(
                 egui::TextEdit::singleline(&mut self.url)
                     .hint_text(RichText::new("Pega uno o varios enlaces").color(MUTED))
@@ -456,6 +766,9 @@ impl App {
             });
             if ui.add_enabled(!self.url.trim().is_empty(), primary("Descargar")).clicked() || (enter && !self.url.trim().is_empty()) {
                 self.add();
+            }
+            if ui.button("Lote").on_hover_text("Muchos enlaces a la vez, rangos o un archivo .txt").clicked() {
+                self.batch = Some(std::mem::take(&mut self.url).split_whitespace().collect::<Vec<_>>().join("\n"));
             }
         });
     }
@@ -487,58 +800,25 @@ impl App {
             });
         });
         ui.horizontal(|ui| {
-            let mut auto = self.manager.config.lock().unwrap().auto_update;
-            if ui.checkbox(&mut auto, "Actualizar yt-dlp automáticamente").changed() {
-                self.manager.config.lock().unwrap().auto_update = auto;
-                self.manager.save_config();
-            }
-            let (running, message) = {
-                let u = self.manager.updater.lock().unwrap();
-                (u.running, u.message.clone())
-            };
-            if ui.add_enabled(!running, egui::Button::new("Actualizar ahora")).clicked() {
-                crate::update::start(self.manager.clone());
-            }
-            ui.label(RichText::new(message).small().color(MUTED));
-        });
-        ui.horizontal(|ui| {
-            let (mut limit, mut by_type) = {
-                let c = self.manager.config.lock().unwrap();
-                (c.speed_limit, c.by_type)
-            };
-            let sorted = ui.checkbox(&mut by_type, "Separar en carpetas por tipo").changed();
-            ui.add_space(16.0);
-            ui.label(RichText::new("Límite por descarga").color(MUTED)).on_hover_text("0 = sin límite. Se aplica a las descargas que empiecen o se reanuden");
-            let limited = ui.add(egui::DragValue::new(&mut limit).range(0..=1_000_000).speed(50).suffix(" KB/s")).changed();
-            if sorted || limited {
-                let mut c = self.manager.config.lock().unwrap();
-                c.speed_limit = limit;
-                c.by_type = by_type;
-                drop(c);
-                self.manager.save_config();
+            if ui.button("Ajustes").clicked() {
+                self.settings = !self.settings;
             }
             ui.add_space(16.0);
-            let (mut connections, mut proxy) = {
-                let c = self.manager.config.lock().unwrap();
-                (c.connections, c.proxy.clone())
-            };
-            ui.label(RichText::new("Conexiones").color(MUTED)).on_hover_text("Conexiones simultáneas por archivo");
-            let changed = ui.add(egui::DragValue::new(&mut connections).range(1..=16)).changed();
-            ui.add_space(16.0);
-            ui.label(RichText::new("Proxy").color(MUTED));
-            let typed = ui
-                .add(egui::TextEdit::singleline(&mut proxy).hint_text("sin proxy").desired_width(150.0))
-                .on_hover_text("Ejemplos: http://host:8080 o socks5://host:1080")
-                .changed();
-            if changed || typed {
-                {
-                    let mut c = self.manager.config.lock().unwrap();
-                    c.connections = connections;
-                    c.proxy = proxy;
+            ui.label(RichText::new("Empezar la cola a las").color(MUTED));
+            ui.add(egui::TextEdit::singleline(&mut self.program).hint_text("23:30").desired_width(56.0));
+            if ui.add_enabled(!self.program.trim().is_empty(), egui::Button::new("Programar")).clicked() {
+                match self.manager.program(&self.program) {
+                    Ok(()) => self.notice.clear(),
+                    Err(e) => self.notice = e,
                 }
-                self.manager.apply_network();
-                self.manager.save_config();
             }
+            ui.add_space(16.0);
+            ui.label(RichText::new("Al terminar").color(MUTED));
+            egui::ComboBox::from_id_salt("after").width(170.0).selected_text(AFTER[self.after]).show_ui(ui, |ui| {
+                for (i, name) in AFTER.iter().enumerate() {
+                    ui.selectable_value(&mut self.after, i, *name);
+                }
+            });
         });
     }
 
@@ -636,6 +916,18 @@ impl App {
                                     open_path(p, false);
                                 }
                             }
+                            if let Some(p) = path.as_ref().filter(|p| state == DONE && p.is_file()) {
+                                if ui.button("SHA-256").on_hover_text("Calcula la huella del archivo y la copia").clicked() {
+                                    let (p, slot, ctx) = (p.clone(), self.checksum.clone(), ui.ctx().clone());
+                                    std::thread::spawn(move || {
+                                        *slot.lock().unwrap() = crate::http::sha256_file(&p).ok();
+                                        ctx.request_repaint();
+                                    });
+                                }
+                            }
+                            if job.req.kind == "direct" && matches!(state, PAUSED | FAILED) && ui.button("Cambiar enlace").on_hover_text("Si el enlace venció, pega el nuevo y continúa").clicked() {
+                                self.relink = Some((job.id, String::new()));
+                            }
                             if matches!(state, RUNNING | QUEUED | PAUSED) && ui.button("Cancelar").clicked() {
                                 self.manager.stop(job, CANCELLED);
                             }
@@ -650,6 +942,23 @@ impl App {
                             }
                         });
                     });
+                    if let Some((_, text)) = self.relink.as_mut().filter(|(id, _)| *id == job.id) {
+                        let (mut apply, mut close) = (false, false);
+                        ui.horizontal(|ui| {
+                            ui.add(egui::TextEdit::singleline(text).hint_text("Enlace nuevo").desired_width(360.0));
+                            apply = ui.add(primary("Continuar")).clicked();
+                            close = ui.button("Cerrar").clicked();
+                        });
+                        if apply {
+                            match self.manager.relink(job.id, text) {
+                                Ok(()) => close = true,
+                                Err(e) => self.notice = e,
+                            }
+                        }
+                        if close {
+                            self.relink = None;
+                        }
+                    }
                     if !message.is_empty() {
                         let color = if state == FAILED { DANGER } else { MUTED };
                         ui.add(egui::Label::new(RichText::new(message).small().color(color)).wrap());
@@ -670,6 +979,7 @@ impl eframe::App for App {
         egui::TopBottomPanel::top("top").frame(bar).show(ctx, |ui| {
             self.header(ui);
             self.options(ui);
+            self.banners(ui);
         });
         egui::TopBottomPanel::bottom("bottom").frame(bar).show(ctx, |ui| self.footer(ui));
         let body = egui::Frame::none().fill(BG).inner_margin(16.0);
@@ -723,6 +1033,9 @@ impl eframe::App for App {
             }
         });
         self.playlist_window(ctx);
+        self.batch_window(ctx);
+        self.settings_window(ctx);
+        self.when_finished(ctx);
         ctx.request_repaint_after(Duration::from_millis(300));
     }
 

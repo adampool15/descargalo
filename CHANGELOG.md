@@ -1,5 +1,17 @@
 # Cambios
 
+## 1.6.0
+- Descarga en lote con rangos `[01-20]`, huella SHA-256 y archivos `.txt` arrastrados.
+- Servidor MCP para agentes de IA, desactivado de fábrica y limitado a direcciones públicas.
+- Cola programada, suspender o apagar al terminar y aviso en la barra de tareas.
+- Cambiar el enlace vencido de un archivo sin perder el avance.
+- Verificación SHA-256 antes de entregar el archivo y botón para calcular la huella.
+- Aviso de enlaces copiados en el portapapeles (opcional, nunca descarga solo).
+- Ventana de Ajustes y botón para copiar los enlaces seleccionados.
+- La extensión acepta rangos al pegar varios enlaces.
+- Autoría de Diesan en la aplicación, el instalador y la extensión.
+- Los instaladores los compila GitHub y llevan firma de procedencia; se publican en Releases.
+
 ## 1.5.0
 - Versión para macOS 11 o superior (Apple Silicon e Intel).
 - Recorte sin escribir tiempos: botones "Desde aquí" y "Hasta aquí" sobre el video.

@@ -41,6 +41,10 @@ pub struct Request {
     /// Subcarpeta y número de orden (listas y grupos).
     pub folder: String,
     pub number: u32,
+    /// Huella esperada del archivo; vacía = no se comprueba.
+    pub sha256: String,
+    /// Lo pidió un agente de IA: solo direcciones públicas. Lo fija la aplicación.
+    pub agent: bool,
     /// Las cookies nunca se guardan en el historial.
     #[serde(skip_serializing)]
     pub cookies: Vec<Cookie>,
