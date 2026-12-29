@@ -5,14 +5,18 @@
 # Descárgalo
 
 **Descarga video, audio, imágenes y texto desde las páginas que estás viendo.**
-Aplicación en Rust para Windows y macOS, con extensión para Brave y Chrome.\nSin anuncios, sin cuentas y sin telemetría.
+Aplicación en Rust para Windows y macOS, con extensión para Brave y Chrome.
+Sin anuncios, sin cuentas y sin telemetría.
 
 ![Versión](https://img.shields.io/badge/versión-1.5.0-2563eb)
-![Plataforma](https://img.shields.io/badge/Windows%2010%2F11-·%20macOS%2011%2B-0ea5e9)\n[![Compilación](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml/badge.svg)](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml)
+![Plataforma](https://img.shields.io/badge/Windows%2010%2F11-·%20macOS%2011%2B-0ea5e9)
+[![Compilación](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml/badge.svg)](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml)
 ![Rust](https://img.shields.io/badge/Rust-egui-dea584)
 ![Licencia](https://img.shields.io/badge/licencia-MIT-22c55e)
 
-[**Windows**](https://github.com/adampool15/descargalo/raw/main/descargas/Descargalo-Setup.exe) · [**macOS**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-macOS.dmg) · [**Extensión**](https://github.com/adampool15/descargalo/raw/main/descargas/Descargalo-Extension.zip)\n\n[Instalación](#instalación) · [Cambios](CHANGELOG.md) · [Comparativa y hoja de ruta](docs/AUDITORIA.md)
+[**Windows**](https://github.com/adampool15/descargalo/raw/main/descargas/Descargalo-Setup.exe) · [**macOS**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-macOS.dmg) · [**Extensión**](https://github.com/adampool15/descargalo/raw/main/descargas/Descargalo-Extension.zip)
+
+[Instalación](#instalación) · [Cambios](CHANGELOG.md) · [Comparativa y hoja de ruta](docs/AUDITORIA.md)
 
 <img src="docs/aplicacion.png" width="760" alt="Ventana principal de Descárgalo">
 
@@ -21,7 +25,8 @@ Aplicación en Rust para Windows y macOS, con extensión para Brave y Chrome.\nS
 ## Qué hace
 
 - Botón sobre cada video para elegir calidad o MP3.
-- Descargas por partes (1 a 16 conexiones), pausa y reanudación verificada.\n- Proxy HTTP o SOCKS5.
+- Descargas por partes (1 a 16 conexiones), pausa y reanudación verificada.
+- Proxy HTTP o SOCKS5.
 - YouTube y streaming HLS o DASH mediante [yt-dlp](https://github.com/yt-dlp/yt-dlp) y FFmpeg.
 - Listas de reproducción, subtítulos en `.srt` y recorte de fragmentos.
 - Una por una o en grupo: varios enlaces, imágenes marcadas, medios detectados.
@@ -94,7 +99,9 @@ En Linux, con `mingw-w64`, `nsis`, `zip` y el destino `x86_64-pc-windows-gnu`:
 ./build.sh
 ```
 
-En macOS: `./mac/build.sh`\n\nEn Windows, con [Rust](https://rustup.rs): `cd app && cargo build --release` (la compilación del icono necesita `windres` de mingw-w64 en el PATH).
+En macOS: `./mac/build.sh`
+
+En Windows, con [Rust](https://rustup.rs): `cd app && cargo build --release` (la compilación del icono necesita `windres` de mingw-w64 en el PATH).
 
 ## Estado del proyecto
 
