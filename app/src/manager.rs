@@ -36,6 +36,8 @@ pub struct Config {
     pub language: String,
     /// Ya se mostró la bienvenida.
     pub welcomed: bool,
+    /// Al abrir, seguir lo que se quedó a medias.
+    pub auto_resume: bool,
     /// Versión de los valores por defecto ya aplicados.
     pub defaults: u8,
 }
@@ -43,7 +45,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
-        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "dark".into(), language: String::new(), welcomed: false, defaults: 0 }
+        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "dark".into(), language: String::new(), welcomed: false, auto_resume: true, defaults: 0 }
     }
 }
 
@@ -92,6 +94,29 @@ fn new_defaults(mut config: Config) -> Config {
     config
 }
 
+/// Segundos antes de reintentar, o `None` si repetir no va a arreglar nada.
+fn retry_after(error: &str, attempt: u32) -> Option<u64> {
+    let network = ["Error de red", "Conexión cortada", "getaddrinfo", "urlopen error", "timed out", "Connection reset"].iter().any(|k| error.contains(k));
+    let busy = ["respondió 429", "respondió 500", "respondió 502", "respondió 503", "respondió 504"].iter().any(|k| error.contains(k));
+    // La red se espera alrededor de un día; un servidor saturado, unos minutos.
+    let limit = if network { 1500 } else if busy { 8 } else { 0 };
+    (attempt <= limit).then(|| (5u64 << (attempt - 1).min(4)).min(60))
+}
+
+/// Una descarga fallida a medias que este enlace nuevo de la misma página puede continuar.
+fn expired_link_of(old: &Job, new: &Request) -> bool {
+    let file = |u: &str| u.split(['?', '#']).next().unwrap_or("").rsplit('/').next().unwrap_or("").to_string();
+    old.state() == FAILED
+        && old.req.kind == "direct"
+        && new.kind == "direct"
+        && !new.referer.is_empty()
+        && old.req.referer == new.referer
+        && old.req.agent == new.agent
+        && old.req.sha256 == new.sha256
+        && file(&old.req.url) == file(&new.url)
+        && !old.info.lock().unwrap().chunks.is_empty()
+}
+
 pub struct Manager {
     pub jobs: Mutex<Vec<Arc<Job>>>,
     pub config: Mutex<Config>,
@@ -129,6 +154,7 @@ impl Manager {
             on_show: Mutex::new(None),
         });
         manager.apply_network();
+        manager.resume_interrupted();
         ytdlp::clean_temporary();
         history::autosave(manager.clone());
         let timer = manager.clone();
@@ -230,6 +256,13 @@ impl Manager {
                 return j.id;
             }
             let job = Job::new(self.next_id.fetch_add(1, Ordering::SeqCst), req);
+            if let Some(i) = unique.then(|| jobs.iter().position(|old| expired_link_of(old, &job.req))).flatten() {
+                // El enlace nuevo continúa lo que el viejo dejó a medias; el motor comprueba que sea el mismo archivo.
+                let old = jobs.remove(i);
+                *job.info.lock().unwrap() = std::mem::take(&mut *old.info.lock().unwrap());
+                job.info.lock().unwrap().message.clear();
+                job.total.store(old.total.load(Ordering::SeqCst), Ordering::SeqCst);
+            }
             jobs.push(job.clone());
             job
         };
@@ -341,13 +374,35 @@ impl Manager {
                 _ => {}
             }
         }
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match job.req.kind.as_str() {
-            "direct" => http::download(&job, &dir, generation),
-            "text" => save_text(&job, &dir),
-            "convert" => crate::convert::run(&job, generation),
-            _ => ytdlp::download(&job, &dir, generation),
-        }))
-        .unwrap_or_else(|_| Err("Error interno".into()));
+        // Un corte de red no la da por fallida: espera y sigue desde donde iba.
+        let mut attempt = 0;
+        let result = loop {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match job.req.kind.as_str() {
+                "direct" => http::download(&job, &dir, generation),
+                "text" => save_text(&job, &dir),
+                "convert" => crate::convert::run(&job, generation),
+                _ => ytdlp::download(&job, &dir, generation),
+            }))
+            .unwrap_or_else(|_| Err("Error interno".into()));
+            let Err(e) = &result else { break result };
+            attempt += 1;
+            let Some(wait) = retry_after(e, attempt) else { break result };
+            {
+                let mut i = job.info.lock().unwrap();
+                i.speed = 0.0;
+                i.message = format!("Esperando conexión, reintento en {wait} s");
+            }
+            for _ in 0..wait * 10 {
+                if !job.alive(generation) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            if !job.alive(generation) {
+                break Ok(false);
+            }
+            job.info.lock().unwrap().message.clear();
+        };
         if job.alive(generation) {
             let mut i = job.info.lock().unwrap();
             i.speed = 0.0;
@@ -373,7 +428,11 @@ impl Manager {
                     job.state.store(DONE, Ordering::SeqCst);
                 }
                 Ok(false) => {}
-                Err(e) => {
+                Err(mut e) => {
+                    let expired = ["respondió 403", "respondió 404", "respondió 410"].iter().any(|k| e.contains(k));
+                    if expired && !i.chunks.is_empty() {
+                        e = "El enlace caducó. Vuelve a la página y descárgalo otra vez: seguirá donde quedó".into();
+                    }
                     i.message = e;
                     job.state.store(FAILED, Ordering::SeqCst);
                 }
@@ -451,7 +510,20 @@ impl Manager {
         self.schedule();
     }
 
+    /// Reanuda lo que un cierre o un apagón dejó a medias; lo pausado a mano se respeta.
+    pub fn resume_interrupted(self: &Arc<Self>) {
+        if !self.config.lock().unwrap().auto_resume {
+            return;
+        }
+        let jobs = self.jobs.lock().unwrap().clone();
+        for j in jobs.iter().filter(|j| j.state() == PAUSED && j.interrupted.swap(false, Ordering::SeqCst)) {
+            j.state.store(QUEUED, Ordering::SeqCst);
+        }
+        self.schedule();
+    }
+
     pub fn resume(self: &Arc<Self>, job: &Job) {
+        job.interrupted.store(false, Ordering::SeqCst);
         job.info.lock().unwrap().message.clear();
         job.state.store(QUEUED, Ordering::SeqCst);
         self.schedule();
@@ -548,6 +620,28 @@ fn save_text(job: &Job, dir: &std::path::Path) -> Result<bool, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn el_enlace_renovado_continua_solo_el_mismo_archivo() {
+        use super::{expired_link_of, Job, Request, FAILED};
+        let req = |url: &str, referer: &str| Request { kind: "direct".into(), url: url.into(), referer: referer.into(), ..Default::default() };
+        let old = Job::new(1, req("https://cdn.example/v/a.zip?token=1", "https://s.example/p"));
+        old.info.lock().unwrap().chunks = vec![crate::job::Chunk { pos: 5, end: 10 }];
+        old.state.store(FAILED, std::sync::atomic::Ordering::SeqCst);
+        assert!(expired_link_of(&old, &req("https://cdn2.example/v/a.zip?token=2", "https://s.example/p")));
+        assert!(!expired_link_of(&old, &req("https://cdn.example/v/b.zip", "https://s.example/p")));
+        assert!(!expired_link_of(&old, &req("https://cdn.example/v/a.zip", "https://otro.example/p")));
+    }
+
+    #[test]
+    fn solo_se_reintenta_lo_que_puede_arreglarse() {
+        use super::retry_after;
+        assert_eq!(retry_after("Error de red: dns", 1), Some(5));
+        assert_eq!(retry_after("Conexión cortada", 9), Some(60));
+        assert_eq!(retry_after("El servidor respondió 404", 1), None);
+        assert_eq!(retry_after("El servidor respondió 503", 9), None);
+        assert_eq!(retry_after("Sin espacio en disco: x", 1), None);
+    }
+
     #[test]
     fn oscuro_por_defecto_sin_pisar_lo_elegido() {
         use super::{new_defaults, Config};

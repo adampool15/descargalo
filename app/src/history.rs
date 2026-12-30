@@ -57,7 +57,9 @@ fn load_from(source: &std::path::Path) -> (Vec<Arc<Job>>, u64) {
             if let Some(secret) = s.secret {
                 let _ = job.sealed.set(Some(secret));
             }
-            let state = if matches!(s.state, QUEUED | RUNNING) || s.state > CANCELLED { PAUSED } else { s.state };
+            let cut = matches!(s.state, QUEUED | RUNNING);
+            job.interrupted.store(cut, Ordering::SeqCst);
+            let state = if cut || s.state > CANCELLED { PAUSED } else { s.state };
             job.state.store(state, Ordering::SeqCst);
             job.done.store(s.done, Ordering::SeqCst);
             job.total.store(s.total, Ordering::SeqCst);
@@ -110,7 +112,7 @@ fn save_to(target: &std::path::Path, jobs: &[Arc<Job>], next: u64, remember: boo
                 Saved {
                     id: j.id,
                     req: j.req.clone(),
-                    state: j.state(),
+                    state: if j.state() == PAUSED && j.interrupted.load(Ordering::SeqCst) { QUEUED } else { j.state() },
                     done: j.done.load(Ordering::Relaxed),
                     total: j.total.load(Ordering::Relaxed),
                     name: i.name.clone(),
@@ -142,7 +144,7 @@ pub fn write_private(path: &std::path::Path, data: &[u8]) -> bool {
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(path).and_then(|mut f| std::io::Write::write_all(&mut f, data)).is_ok()
+    options.open(path).and_then(|mut f| std::io::Write::write_all(&mut f, data).and_then(|()| f.sync_all())).is_ok()
 }
 
 pub fn autosave(manager: Arc<Manager>) {
@@ -156,6 +158,27 @@ pub fn autosave(manager: Arc<Manager>) {
 mod tests {
     use super::*;
     use crate::job::Cookie;
+
+    #[test]
+    fn lo_que_estaba_en_marcha_queda_marcado_para_reanudar() {
+        crate::test_env();
+        let file = std::env::temp_dir().join(format!("dl-corte-{}.json", std::process::id()));
+        let jobs: Vec<_> = [(1, RUNNING), (2, PAUSED), (3, QUEUED)]
+            .map(|(id, state)| {
+                let j = Job::new(id, Request { kind: "direct".into(), url: "https://a.example/f".into(), ..Default::default() });
+                j.state.store(state, Ordering::SeqCst);
+                j
+            })
+            .into();
+        save_to(&file, &jobs, 4, false);
+        let (loaded, _) = load_from(&file);
+        let marks: Vec<bool> = loaded.iter().map(|j| j.interrupted.load(Ordering::SeqCst)).collect();
+        assert_eq!(marks, [true, false, true]);
+        // Cerrar otra vez antes de reanudar no pierde la marca.
+        save_to(&file, &loaded, 4, false);
+        assert!(load_from(&file).0[0].interrupted.load(Ordering::SeqCst));
+        std::fs::remove_file(file).unwrap();
+    }
 
     #[test]
     fn las_cookies_vuelven_tras_reiniciar_y_nunca_en_claro() {

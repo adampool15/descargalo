@@ -126,6 +126,8 @@ pub struct Job {
     pub by_type: AtomicBool,
     /// Momento en que se puede seguir leyendo sin pasar el límite.
     slot: Mutex<Option<Instant>>,
+    /// Estaba en marcha o en cola cuando se cerró la aplicación.
+    pub interrupted: AtomicBool,
 }
 
 impl Job {
@@ -149,6 +151,7 @@ impl Job {
             limit: AtomicU64::new(0),
             by_type: AtomicBool::new(false),
             slot: Mutex::new(None),
+            interrupted: AtomicBool::new(false),
         })
     }
     /// Frena a los hilos de una descarga para que, sumados, respeten el límite.

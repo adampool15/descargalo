@@ -81,6 +81,7 @@ impl App {
             let text = if cfg!(windows) { t("Al cerrar, seguir en la bandeja") } else { t("Al cerrar, minimizar (icono en la barra de menús)") };
             changed |= theme::checkbox(ui, self.tray.is_some(), &mut c.tray_close, text).changed();
         }
+        changed |= theme::checkbox(ui, true, &mut c.auto_resume, t("Al abrir, seguir lo que se quedó a medias")).changed();
         changed |= theme::checkbox(ui, true, &mut c.clipboard, t("Ofrecer descargar los enlaces que copie")).changed();
         changed |= theme::checkbox(ui, true, &mut c.auto_update, t("Actualizar yt-dlp automáticamente")).changed();
         ui.horizontal(|ui| {

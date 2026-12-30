@@ -4,6 +4,7 @@ use crate::util::*;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -254,39 +255,44 @@ pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> 
     let remaining: u64 = chunks.iter().map(|c| c.end - c.pos).sum();
     job.done.store(total - remaining, Ordering::SeqCst);
 
-    let next = AtomicUsize::new(0);
-    let chunks: Vec<Mutex<Chunk>> = chunks.into_iter().map(Mutex::new).collect();
+    // Cola que puede crecer: quien se queda sin trabajo parte en dos el tramo más atrasado.
+    let queue = Mutex::new((0usize, chunks.into_iter().map(|c| Arc::new(Mutex::new(c))).collect::<Vec<_>>()));
     let error = Mutex::new(String::new());
     let part = part_path(&path);
     let finished = AtomicUsize::new(0);
-    let workers = CONNECTIONS.load(Ordering::Relaxed).clamp(1, 16).min(chunks.len());
+    let workers = CONNECTIONS.load(Ordering::Relaxed).clamp(1, 16).min(remaining.div_ceil(MIN_SPLIT).max(1) as usize);
+    let pending = |queue: &Mutex<(usize, Vec<Arc<Mutex<Chunk>>>)>| -> Vec<Chunk> {
+        queue.lock().unwrap().1.iter().map(|c| *c.lock().unwrap()).filter(|c| c.pos < c.end).collect()
+    };
+    // Sin forzar los datos al disco, un apagón dejaría anotado algo que nunca se escribió.
+    let sync = OpenOptions::new().write(true).open(&part).map_err(|e| e.to_string())?;
+    sync.sync_all().map_err(|e| e.to_string())?;
 
     std::thread::scope(|s| {
         for _ in 0..workers {
             s.spawn(|| {
                 let run = || -> Result<(), String> {
                     let mut file = OpenOptions::new().write(true).open(&part).map_err(|e| e.to_string())?;
-                    loop {
-                        let i = next.fetch_add(1, Ordering::SeqCst);
-                        let Some(cell) = chunks.get(i) else { return Ok(()) };
+                    while let Some(cell) = take_work(&queue) {
                         let mut tries = 0;
                         loop {
                             let c = *cell.lock().unwrap();
                             if c.pos >= c.end || !job.alive(generation) {
                                 break;
                             }
-                            match fetch_chunk(job, &agent, &final_url, cell, &mut file, generation) {
-                                Ok(()) => {}
-                                Err(e) => {
-                                    tries += 1;
-                                    if tries > 5 {
-                                        return Err(e);
-                                    }
-                                    std::thread::sleep(Duration::from_millis(500 * tries));
+                            if let Err(e) = fetch_chunk(job, &agent, &final_url, &cell, &mut file, generation) {
+                                tries += 1;
+                                if tries > 5 {
+                                    return Err(e);
                                 }
+                                std::thread::sleep(Duration::from_millis(500 * tries));
                             }
                         }
+                        if !job.alive(generation) {
+                            break;
+                        }
                     }
+                    Ok(())
                 };
                 if let Err(e) = run() {
                     // Si el servidor limita conexiones, los demás hilos siguen.
@@ -296,18 +302,22 @@ pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> 
             });
         }
         let mut speed = Speed { at: Instant::now(), bytes: job.done.load(Ordering::Relaxed) };
+        let mut saved = Instant::now();
         while finished.load(Ordering::SeqCst) < workers {
             std::thread::sleep(Duration::from_millis(100));
             tick(job, &mut speed);
-            // El historial guarda el avance real: si se apaga el equipo, se continúa desde aquí.
-            if job.alive(generation) {
-                let now: Vec<Chunk> = chunks.iter().map(|c| *c.lock().unwrap()).filter(|c| c.pos < c.end).collect();
-                job.info.lock().unwrap().chunks = now;
+            // El historial solo recibe avance que ya está en el disco.
+            if job.alive(generation) && saved.elapsed() >= Duration::from_secs(1) {
+                saved = Instant::now();
+                let now = pending(&queue);
+                if sync.sync_data().is_ok() {
+                    job.info.lock().unwrap().chunks = now;
+                }
             }
         }
     });
 
-    let mut left: Vec<Chunk> = chunks.iter().map(|c| *c.lock().unwrap()).filter(|c| c.pos < c.end).collect();
+    let mut left = pending(&queue);
     // Segunda pasada secuencial para lo que quedó sin hacer.
     if !left.is_empty() && job.alive(generation) {
         let mut file = OpenOptions::new().write(true).open(&part).map_err(|e| e.to_string())?;
@@ -328,6 +338,7 @@ pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> 
         }
         left.retain(|c| c.pos < c.end);
     }
+    sync.sync_all().map_err(|e| format!("No pude guardar en el disco: {e}"))?;
     job.info.lock().unwrap().chunks = left.clone();
     if !job.alive(generation) {
         return Ok(false);
@@ -352,6 +363,33 @@ pub fn sha256_file(path: &Path) -> std::io::Result<String> {
         hash.update(&buf[..n]);
     }
     Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Tamaño mínimo de cada mitad al repartir de nuevo un tramo.
+const MIN_SPLIT: u64 = 1 << 20;
+
+/// El siguiente tramo pendiente; si no quedan, la segunda mitad del que más le falta.
+fn take_work(queue: &Mutex<(usize, Vec<Arc<Mutex<Chunk>>>)>) -> Option<Arc<Mutex<Chunk>>> {
+    let mut q = queue.lock().unwrap();
+    if let Some(cell) = q.1.get(q.0).cloned() {
+        q.0 += 1;
+        return Some(cell);
+    }
+    let slowest = q.1.iter().max_by_key(|c| { let c = c.lock().unwrap(); c.end - c.pos })?.clone();
+    let half = {
+        let mut c = slowest.lock().unwrap();
+        let left = c.end - c.pos;
+        if left < 2 * MIN_SPLIT {
+            return None;
+        }
+        let middle = c.pos + left / 2;
+        let half = Arc::new(Mutex::new(Chunk { pos: middle, end: c.end }));
+        c.end = middle;
+        half
+    };
+    q.1.push(half.clone());
+    q.0 = q.1.len();
+    Some(half)
 }
 
 /// Comprueba la huella antes de dar el archivo por bueno.
@@ -422,10 +460,19 @@ fn fetch_chunk(job: &Job, agent: &ureq::Agent, url: &str, cell: &Mutex<Chunk>, f
             }
             break;
         }
-        file.write_all(&buf[..n]).map_err(|e| format!("No pude escribir: {e}"))?;
-        cell.lock().unwrap().pos += n as u64;
+        // El final puede haberse acortado porque otra conexión tomó la segunda mitad.
+        let (n, complete) = {
+            let mut c = cell.lock().unwrap();
+            let n = n.min((c.end - c.pos) as usize);
+            file.write_all(&buf[..n]).map_err(|e| format!("No pude escribir: {e}"))?;
+            c.pos += n as u64;
+            (n, c.pos >= c.end)
+        };
         job.done.fetch_add(n as u64, Ordering::Relaxed);
         job.throttle(n);
+        if complete {
+            break;
+        }
     }
     Ok(())
 }
@@ -456,6 +503,7 @@ fn single(job: &Job, resp: ureq::Response, path: &Path, generation: u64) -> Resu
     if expected.is_some_and(|e| e != job.done.load(Ordering::SeqCst)) {
         return Err("La descarga quedó incompleta".into());
     }
+    file.sync_all().map_err(|e| format!("No pude guardar en el disco: {e}"))?;
     drop(file);
     finish(job, &part, path)?;
     Ok(true)
@@ -552,6 +600,33 @@ pub(crate) mod tests {
         *data.lock().unwrap() = (vec![2u8; 3_000_000], "\"b\"");
         assert!(download(&job, &dir, 0).unwrap());
         assert!(std::fs::read(&path).unwrap() == vec![2u8; 3_000_000]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn repartir_de_nuevo_no_pierde_ni_repite_bytes() {
+        let queue = Mutex::new((0, vec![Arc::new(Mutex::new(Chunk { pos: 0, end: 10 << 20 }))]));
+        let mut taken = Vec::new();
+        while let Some(c) = take_work(&queue) {
+            taken.push(c);
+        }
+        let mut ranges: Vec<(u64, u64)> = taken.iter().map(|c| { let c = c.lock().unwrap(); (c.pos, c.end) }).collect();
+        ranges.sort();
+        assert!(ranges.len() > 4);
+        assert_eq!((ranges[0].0, ranges.last().unwrap().1), (0, 10 << 20));
+        assert!(ranges.windows(2).all(|w| w[0].1 == w[1].0));
+        assert!(ranges.iter().all(|r| r.1 - r.0 >= MIN_SPLIT));
+    }
+
+    #[test]
+    fn con_reparto_el_archivo_llega_identico() {
+        let body: Vec<u8> = (0..9_500_000u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
+        let url = serve(Arc::new(Mutex::new((body.clone(), "\"r\""))));
+        let dir = folder("reparto");
+        let job = Job::new(1, Request { kind: "direct".into(), url, ..Default::default() });
+        assert_eq!(download(&job, &dir, 0), Ok(true));
+        let path = job.info.lock().unwrap().path.clone().unwrap();
+        assert!(std::fs::read(path).unwrap() == body);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

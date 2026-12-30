@@ -199,7 +199,18 @@ impl App {
 
                     if state != DONE {
                         let fraction = if total > 0 { (done as f32 / total as f32).min(1.0) } else { 0.0 };
-                        ui.add(egui::ProgressBar::new(fraction).desired_height(6.0).fill(color).animate(state == RUNNING && total == 0));
+                        let bar = ui.add(egui::ProgressBar::new(fraction).desired_height(6.0).fill(color).animate(state == RUNNING && total == 0));
+                        // Mapa de partes: se ve qué tramos faltan mientras varias conexiones avanzan.
+                        let chunks = job.info.lock().unwrap().chunks.clone();
+                        if state == RUNNING && total > 0 && chunks.len() > 1 {
+                            let (area, painter) = (bar.rect, ui.painter());
+                            let x = |byte: u64| area.left() + area.width() * (byte as f64 / total as f64) as f32;
+                            painter.rect_filled(area, 3.0, color);
+                            for c in &chunks {
+                                let gap = egui::Rect::from_x_y_ranges(x(c.pos)..=x(c.end.min(total)), area.y_range());
+                                painter.rect_filled(gap.shrink2(egui::vec2(0.5, 0.0)), 0.0, ui.visuals().extreme_bg_color);
+                            }
+                        }
                     }
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(label).color(color).strong().small());

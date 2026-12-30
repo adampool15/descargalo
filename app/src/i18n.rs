@@ -184,6 +184,7 @@ const EN: &[(&str, &str)] = &[
     ("Al cerrar, seguir en la bandeja", "Keep running in the tray on close"),
     ("Al cerrar, minimizar (icono en la barra de menús)", "Minimize on close (menu bar icon)"),
     ("Ofrecer descargar los enlaces que copie", "Offer to download copied links"),
+    ("Al abrir, seguir lo que se quedó a medias", "On startup, resume what was left unfinished"),
     ("Actualizar yt-dlp automáticamente", "Update yt-dlp automatically"),
     ("Actualizar ahora", "Update now"),
     ("Permitir agentes de IA (MCP)", "Allow AI agents (MCP)"),
