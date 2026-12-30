@@ -19,7 +19,7 @@ pub struct Cookie {
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Request {
-    /// "direct" | "video" | "audio" | "text"
+    /// "direct" | "video" | "audio" | "text" | "transcript"
     pub kind: String,
     pub url: String,
     pub title: String,
@@ -38,6 +38,14 @@ pub struct Request {
     /// Recorte: "1:30", "90" o "1:02:03". Vacíos = video completo.
     pub start: String,
     pub end: String,
+    /// Idioma de la pista de audio ("es", "en"); vacío = la original.
+    pub audio_lang: String,
+    /// Meter los subtítulos dentro del video en vez de archivos .srt.
+    pub embed_subs: bool,
+    /// Quitar tramos patrocinados (SponsorBlock, solo YouTube).
+    pub sponsorblock: bool,
+    /// Guardar aparte la miniatura.
+    pub save_thumbnail: bool,
     /// Subcarpeta y número de orden (listas y grupos).
     pub folder: String,
     pub number: u32,
@@ -50,6 +58,15 @@ pub struct Request {
     /// Nunca se escriben en claro: el historial solo guarda una copia cifrada.
     #[serde(skip_serializing)]
     pub cookies: Vec<Cookie>,
+}
+
+impl Request {
+    /// Pide lo mismo: mismo origen y mismo resultado. La sesión y la miniatura no cuentan.
+    pub fn same_download(&self, o: &Request) -> bool {
+        let key = |r: &Request| (r.kind.clone(), r.url.clone(), r.quality.clone(), r.filename.clone(), r.folder.clone(), r.text.clone(), r.start.clone(), r.end.clone());
+        let extras = |r: &Request| (r.subs.clone(), r.audio_lang.clone(), r.embed_subs, r.sponsorblock, r.save_thumbnail, r.sha256.clone(), r.agent, r.public_only);
+        key(self) == key(o) && extras(self) == extras(o)
+    }
 }
 
 pub const QUEUED: u8 = 0;

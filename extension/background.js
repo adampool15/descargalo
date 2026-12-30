@@ -1,3 +1,5 @@
+importScripts("capture.js");
+
 const APP = "http://127.0.0.1:47800";
 const DEFAULTS = { cookies: true, youtubeCookies: false, capture: false, button: true, languages: "es,en", buttonClick: "menu" };
 
@@ -267,6 +269,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       try { await app("/ping"); return { ok: true }; } catch { return { ok: false }; }
     }
     if (msg.type === "send") return send(msg.job);
+    if (msg.type === "capture") return capture(msg.mode, msg.tabId);
     if (msg.type === "info") return info(msg.job);
     if (msg.type === "list") return list(msg.tabId);
     if (msg.type === "batch") return sendBatch(msg.jobs);

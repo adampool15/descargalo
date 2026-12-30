@@ -56,7 +56,19 @@ async function batch(jobs) {
 /** Trabajos de las filas de una lista: las marcadas o todas. */
 const jobsIn = (id, onlyChecked) => [...$(id).children].filter((d) => !onlyChecked || d.firstChild.checked).map((d) => d.job);
 
-// Estas dos funciones se ejecutan dentro de la página.
+// Estas tres funciones se ejecutan dentro de la página.
+function findFiles() {
+  const wanted = /\.(pdf|docx?|xlsx?|pptx?|od[tsp]|csv|txt|json|xml|epub|zip|rar|7z|gz|apk|exe|msi|dmg|iso)$/i;
+  const out = new Set();
+  for (const e of document.querySelectorAll("a[href], embed[src], object[data], iframe[src]")) {
+    try {
+      const url = new URL(e.getAttribute("href") || e.getAttribute("src") || e.getAttribute("data"), location.href);
+      if (/^https?:$/.test(url.protocol) && wanted.test(url.pathname)) out.add(url.href);
+    } catch {}
+  }
+  return [...out].slice(0, 300);
+}
+
 function findImages() {
   const out = new Map();
   const add = (u, w, h) => {
@@ -302,6 +314,39 @@ async function init() {
       $("imagesBox").hidden = !found.size;
       msg(`Imágenes encontradas: ${found.size}`);
     } catch { msg("No puedo leer esta página"); }
+  };
+  $("files").onclick = async () => {
+    try {
+      const found = [...new Set((await inPage(findFiles, true)).flat())];
+      $("fileList").replaceChildren(...found.map((url) => row(safeName(url), { kind: "direct", url, title: "" })));
+      $("filesBox").hidden = !found.length;
+      msg(`Archivos encontrados: ${found.length}`);
+    } catch { msg("No puedo leer esta página"); }
+  };
+  $("filesSome").onclick = () => batch(jobsIn("fileList", true));
+  $("filesAll").onclick = () => batch(jobsIn("fileList", false));
+  for (const button of $("captures").querySelectorAll("[data-capture]")) {
+    button.onclick = async () => {
+      msg(button.dataset.capture === "full" ? "Capturando... no cambies de pestaña" : "Guardando...");
+      const r = await bg({ type: "capture", mode: button.dataset.capture, tabId: tab.id });
+      msg(r.ok ? r.message : r.error);
+    };
+  }
+  // El navegador solo deja leer la copia .mhtml desde una página de la extensión, no en segundo plano.
+  $("mhtml").onclick = async () => {
+    try {
+      const blob = await chrome.pageCapture.saveAsMHTML({ tabId: tab.id });
+      const url = URL.createObjectURL(new Blob([await blob.arrayBuffer()], { type: "multipart/related" }));
+      const name = (tab.title || "pagina").replace(/[<>:"\/\\|?*~\x00-\x1f]/g, "_").replace(/^[. ]+|[. ]+$/g, "").slice(0, 120) || "pagina";
+      await chrome.downloads.download({ url, filename: `Descargalo/${name}.mhtml`, conflictAction: "uniquify", saveAs: false });
+      msg("Página guardada");
+    } catch { msg("No puedo guardar esta página"); }
+  };
+  $("pdf").onclick = async () => {
+    try {
+      await inPage(() => setTimeout(() => print(), 100));
+      window.close();
+    } catch { msg("No puedo imprimir esta página"); }
   };
   $("some").onclick = () => batch(jobsIn("images", true));
   $("all").onclick = () => batch(jobsIn("images", false));

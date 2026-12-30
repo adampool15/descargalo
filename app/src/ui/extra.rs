@@ -56,7 +56,7 @@ pub(super) fn pick_file() -> Option<PathBuf> {
         Command::new("osascript").args(["-e", "POSIX path of (choose file)"]).output()
     } else if cfg!(windows) {
         let script = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; \
-                      $d = New-Object System.Windows.Forms.OpenFileDialog; if ($d.ShowDialog() -eq 'OK') { $d.FileName }";
+                      $d = New-Object System.Windows.Forms.OpenFileDialog; if ($d.ShowDialog() -eq 'palette(ui.ctx()).ok') { $d.FileName }";
         hidden(Command::new("powershell").args(["-NoProfile", "-STA", "-Command", script])).output()
     } else {
         return None;
@@ -126,7 +126,7 @@ impl App {
                     });
                 }
                 Some(Err(e)) => {
-                    ui.colored_label(DANGER, e);
+                    ui.colored_label(palette(ui.ctx()).danger, e);
                 }
                 Some(Ok(list)) => {
                     let total: u64 = list.entries.iter().map(|e| e.size).sum();
@@ -162,7 +162,7 @@ impl App {
         let list = self.manager.watches.lock().unwrap().clone();
         window("Hilos vigilados").open(&mut open).show(ctx, |ui| {
             ui.set_width(560.0);
-            ui.label(RichText::new("Revisa un hilo de foro o una página y baja las imágenes, videos y archivos que aparezcan. Solo mientras Descárgalo esté abierto.").small().color(MUTED));
+            ui.label(RichText::new("Revisa un hilo de foro o una página y baja las imágenes, videos y archivos que aparezcan. Solo mientras Descárgalo esté abierto.").small().color(palette(ui.ctx()).muted));
             egui::Grid::new("hilo").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
                 ui.label("Dirección");
                 ui.add(egui::TextEdit::singleline(&mut form.url).hint_text("https://...").desired_width(400.0));
@@ -174,7 +174,7 @@ impl App {
                 ui.add(egui::DragValue::new(&mut form.minutes).range(crate::watch::MIN_MINUTES..=1440).suffix(" min"));
                 ui.end_row();
             });
-            ui.checkbox(&mut form.only_new, "Solo lo que se publique desde ahora");
+            theme::checkbox(ui, true, &mut form.only_new, "Solo lo que se publique desde ahora");
             if ui.add_enabled(!form.url.trim().is_empty(), primary("Vigilar")).clicked() {
                 match self.manager.add_watch(&form.url, &form.name, form.minutes, form.only_new) {
                     Ok(()) => {
@@ -186,18 +186,18 @@ impl App {
                 }
             }
             if !form.error.is_empty() {
-                ui.colored_label(DANGER, &form.error);
+                ui.colored_label(palette(ui.ctx()).danger, &form.error);
             }
             ui.separator();
             if list.is_empty() {
-                ui.label(RichText::new("Todavía no vigilas ningún hilo.").color(MUTED));
+                ui.label(RichText::new("Todavía no vigilas ningún hilo.").color(palette(ui.ctx()).muted));
             }
             egui::ScrollArea::vertical().max_height(220.0).auto_shrink([false, true]).show(ui, |ui| {
                 for w in &list {
                     ui.horizontal(|ui| {
                         let state = if w.active { "Activo" } else { "Detenido" };
                         ui.label(RichText::new(&w.name).strong()).on_hover_text(&w.url);
-                        ui.label(RichText::new(format!("{state}  ·  cada {} min", w.minutes)).small().color(MUTED));
+                        ui.label(RichText::new(format!("{state}  ·  cada {} min", w.minutes)).small().color(palette(ui.ctx()).muted));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.button("Quitar").clicked() {
                                 self.manager.remove_watch(&w.url);
@@ -208,7 +208,7 @@ impl App {
                         });
                     });
                     if !w.message.is_empty() {
-                        ui.label(RichText::new(&w.message).small().color(MUTED));
+                        ui.label(RichText::new(&w.message).small().color(palette(ui.ctx()).muted));
                     }
                 }
             });
@@ -226,11 +226,11 @@ impl App {
             ui.set_width(440.0);
             let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
             ui.add(egui::Label::new(RichText::new(name).strong()).truncate());
-            ui.label(RichText::new("Se crea un archivo nuevo junto al original, que no se toca.").small().color(MUTED));
+            ui.label(RichText::new("Se crea un archivo nuevo junto al original, que no se toca.").small().color(palette(ui.ctx()).muted));
             let targets = crate::convert::targets(&path);
             for (title, group) in [("Video", &crate::convert::VIDEO[..]), ("Solo audio", &crate::convert::AUDIO[..]), ("Imagen", &crate::convert::IMAGE[..])] {
                 if group.iter().any(|f| targets.contains(f)) {
-                    ui.label(RichText::new(title).color(MUTED));
+                    ui.label(RichText::new(title).color(palette(ui.ctx()).muted));
                     ui.horizontal_wrapped(|ui| {
                         for format in group.iter().filter(|f| targets.contains(f)) {
                             if ui.button(format.to_uppercase()).clicked() {
@@ -252,17 +252,10 @@ impl App {
         }
     }
 
-    /// Sección de Ajustes. Devuelve true si cambió algo.
-    pub(super) fn extra_settings(&mut self, ui: &mut egui::Ui, c: &mut crate::manager::Config) -> bool {
+    /// Pestaña "Teléfono" de Ajustes. Devuelve true si cambió algo.
+    pub(super) fn phone_settings(&mut self, ui: &mut egui::Ui, c: &mut crate::manager::Config) -> bool {
         let mut changed = false;
-        if cfg!(any(windows, target_os = "macos")) {
-            let text = if cfg!(windows) { "Al cerrar, seguir en la bandeja" } else { "Al cerrar, minimizar (icono en la barra de menús)" };
-            changed |= ui.add_enabled(self.tray.is_some(), egui::Checkbox::new(&mut c.tray_close, text)).changed();
-        }
-        changed |= ui.checkbox(&mut c.remember_session, "Recordar cifrada la sesión de lo que falta terminar").changed();
-        ui.label(RichText::new("Permite continuar descargas que piden iniciar sesión después de reiniciar.").small().color(MUTED));
-        ui.separator();
-        if ui.checkbox(&mut c.phone, "Controlar desde el teléfono (misma red Wi-Fi)").changed() {
+        if theme::checkbox(ui, true, &mut c.phone, "Controlar desde el teléfono (misma red Wi-Fi)").changed() {
             changed = true;
             self.extra.phone_link = None;
         }
@@ -270,7 +263,7 @@ impl App {
             let link = self.extra.phone_link.get_or_insert_with(crate::remote::link).clone();
             match link {
                 Some(link) => {
-                    ui.label(RichText::new("Escanea con la cámara del teléfono. No compartas este código: da control de tus descargas.").small().color(MUTED));
+                    ui.label(RichText::new("Escanea con la cámara del teléfono. No compartas este código: da control de tus descargas.").small().color(palette(ui.ctx()).muted));
                     qr(ui, &link);
                     ui.horizontal(|ui| {
                         if ui.button("Copiar enlace").clicked() {
@@ -282,10 +275,10 @@ impl App {
                         }
                     });
                     let firewall = if cfg!(windows) { " Si Windows pregunta, permite solo redes privadas." } else { "" };
-                    ui.label(RichText::new(format!("La conexión no va cifrada: úsala solo en tu red, nunca en una pública.{firewall}")).small().color(WARN));
+                    ui.label(RichText::new(format!("La conexión no va cifrada: úsala solo en tu red, nunca en una pública.{firewall}")).small().color(palette(ui.ctx()).warn));
                 }
                 None => {
-                    ui.colored_label(WARN, "No encuentro una red local en este equipo.");
+                    ui.colored_label(palette(ui.ctx()).warn, "No encuentro una red local en este equipo.");
                     if ui.button("Volver a buscar").clicked() {
                         self.extra.phone_link = None;
                     }

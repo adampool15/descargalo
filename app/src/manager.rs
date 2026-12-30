@@ -30,12 +30,16 @@ pub struct Config {
     pub tray_close: bool,
     /// Control desde el teléfono en la red local.
     pub phone: bool,
+    /// "system" | "light" | "dark"
+    pub theme: String,
+    /// Ya se mostró la bienvenida.
+    pub welcomed: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
         let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
-        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false }
+        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "system".into(), welcomed: false }
     }
 }
 
@@ -79,6 +83,7 @@ pub struct Manager {
     next_id: AtomicU64,
     /// Lo registra la interfaz para redibujarse y venir al frente.
     pub on_new: Mutex<Option<Box<dyn Fn() + Send>>>,
+    pub installer: Mutex<crate::components::Installer>,
     pub updater: Mutex<crate::update::Updater>,
     /// Hasta esta hora la cola no arranca. No se guarda al cerrar.
     pub start_at: Mutex<Option<chrono::DateTime<chrono::Local>>>,
@@ -103,6 +108,7 @@ impl Manager {
             next_id: AtomicU64::new(next),
             on_new: Mutex::new(None),
             updater: Mutex::new(Default::default()),
+            installer: Default::default(),
             start_at: Mutex::new(None),
             watches: Mutex::new(crate::watch::load()),
             show: Mutex::new(None),
@@ -168,7 +174,7 @@ impl Manager {
     pub fn add(self: &Arc<Self>, req: Request) -> Result<u64, String> {
         match req.kind.as_str() {
             "text" if !req.text.is_empty() => {}
-            "direct" | "video" | "audio" if req.url.starts_with("http://") || req.url.starts_with("https://") => {}
+            "direct" | "video" | "audio" | "transcript" if req.url.starts_with("http://") || req.url.starts_with("https://") => {}
             _ => return Err("Solicitud no válida".into()),
         }
         let mut req = req;
@@ -190,7 +196,9 @@ impl Manager {
                 return Err("Solo se pueden recortar videos y audios".into());
             }
         }
-        Ok(self.enqueue(req))
+        // Un doble clic o una orden repetida no crea otra copia de lo que ya se está bajando.
+        let running = self.jobs.lock().unwrap().iter().find(|j| matches!(j.state(), RUNNING | QUEUED) && j.req.same_download(&req)).map(|j| j.id);
+        Ok(running.unwrap_or_else(|| self.enqueue(req)))
     }
 
     /// Convertir solo se pide desde la ventana: ningún origen externo pasa rutas del equipo.
@@ -309,7 +317,7 @@ impl Manager {
             match job.req.kind.as_str() {
                 "video" => dir = dir.join("Videos"),
                 "audio" => dir = dir.join("Audio"),
-                "text" => dir = dir.join("Documentos"),
+                "text" | "transcript" => dir = dir.join("Documentos"),
                 _ => {}
             }
         }
@@ -508,6 +516,19 @@ fn save_text(job: &Job, dir: &std::path::Path) -> Result<bool, String> {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn pedir_dos_veces_lo_mismo_no_duplica_la_descarga() {
+        crate::test_env();
+        let m = Manager::new();
+        // Puerto cerrado: la descarga queda en la cola o reintentando mientras se prueba.
+        let req = Request { kind: "direct".into(), url: "http://10.255.255.1/igual.bin".into(), ..Default::default() };
+        let first = m.add(req.clone()).unwrap();
+        assert_eq!(m.add(req.clone()).unwrap(), first);
+        assert_ne!(m.add(Request { folder: "otra".into(), ..req.clone() }).unwrap(), first);
+        m.cancel(first);
+        assert_ne!(m.add(req).unwrap(), first, "lo cancelado se puede volver a pedir");
+    }
 
     #[test]
     fn hora_programada() {

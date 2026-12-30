@@ -98,6 +98,10 @@ pub fn format_args(kind: &str, quality: &str) -> Vec<String> {
     let v: Vec<&str> = if kind == "audio" {
         match quality {
             "mp3" => vec!["-f", "ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "0", "--embed-thumbnail", "--convert-thumbnails", "jpg"],
+            "m4a" => vec!["-f", "ba/b", "-x", "--audio-format", "m4a"],
+            "opus" => vec!["-f", "ba/b", "-x", "--audio-format", "opus"],
+            "flac" => vec!["-f", "ba/b", "-x", "--audio-format", "flac"],
+            "wav" => vec!["-f", "ba/b", "-x", "--audio-format", "wav"],
             _ => vec!["-f", "ba/b", "-x"],
         }
     } else {
@@ -121,11 +125,53 @@ pub fn staging(dir: &Path, id: u64) -> PathBuf {
 
 pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> {
     let tmp = staging(dir, job.id);
+    if job.req.kind == "transcript" {
+        return transcript(job, &tmp, dir, generation);
+    }
     let ok = attempt(job, &tmp, generation)?;
     if ok {
         publish(job, &tmp, dir)?;
     }
     Ok(ok)
+}
+
+/// Baja solo los subtítulos y los convierte en un .txt legible.
+fn transcript(job: &Job, tmp: &Path, dir: &Path, generation: u64) -> Result<bool, String> {
+    if !run(job, tmp, generation, &job.req.url, false, true)? {
+        return Ok(false);
+    }
+    let wanted: Vec<&str> = job.req.subs.split(',').map(str::trim).filter(|l| !l.is_empty()).collect();
+    let mut files: Vec<PathBuf> = std::fs::read_dir(tmp).map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "srt")).collect()).unwrap_or_default();
+    // "Video.es.srt": se elige según el orden de idiomas pedido.
+    let language = |p: &Path| p.file_stem().and_then(|s| Path::new(s).extension()).and_then(|e| e.to_str()).unwrap_or("").to_string();
+    files.sort_by_key(|p| {
+        let l = language(p);
+        (wanted.iter().position(|w| l == *w || l.starts_with(&format!("{w}-"))).unwrap_or(wanted.len()), l)
+    });
+    let source = files.first().ok_or("El sitio no tiene subtítulos en esos idiomas, así que no hay transcripción")?;
+    let text = crate::transcript::from_srt(&std::fs::read_to_string(source).map_err(|e| e.to_string())?);
+    let stem = source.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "transcripcion".into());
+    let path = unique_path(dir, &format!("{stem}.txt"));
+    std::fs::write(&path, &text).map_err(|e| format!("No pude guardar la transcripción: {e}"))?;
+    remove_staging(tmp);
+    finish(job, path, text.len() as u64, String::new());
+    Ok(true)
+}
+
+fn remove_staging(tmp: &Path) {
+    let _ = std::fs::remove_dir_all(tmp);
+    if let Some(parent) = tmp.parent() {
+        let _ = std::fs::remove_dir(parent); // solo si quedó vacía
+    }
+}
+
+fn finish(job: &Job, path: PathBuf, size: u64, message: String) {
+    job.done.store(size, Ordering::SeqCst);
+    job.total.store(size, Ordering::SeqCst);
+    let mut i = job.info.lock().unwrap();
+    i.name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    i.path = Some(path);
+    i.message = message;
 }
 
 const SUB_EXTENSIONS: [&str; 4] = ["srt", "vtt", "ass", "lrc"];
@@ -144,7 +190,7 @@ fn publish(job: &Job, tmp: &Path, dir: &Path) -> Result<(), String> {
         .map(|e| (e.file_name().to_string_lossy().into_owned(), e.metadata().map(|m| m.len()).unwrap_or(0)))
         .filter(|(n, _)| !n.ends_with(".part") && !n.ends_with(".ytdl"))
         .collect();
-    files.sort_by_key(|(n, len)| (is_subtitle(n), std::cmp::Reverse(*len)));
+    files.sort_by_key(|(n, len)| (is_subtitle(n) || n.ends_with(".jpg"), std::cmp::Reverse(*len)));
     let (main, size) = files.first().filter(|(n, _)| !is_subtitle(n)).cloned().ok_or("yt-dlp no generó ningún archivo")?;
     let stem = |p: &Path| p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let old_stem = stem(Path::new(&main));
@@ -154,8 +200,8 @@ fn publish(job: &Job, tmp: &Path, dir: &Path) -> Result<(), String> {
     for (i, (name, _)) in files.iter().enumerate() {
         let to = if i == 0 {
             path.clone()
-        } else if is_subtitle(name) {
-            subtitles += 1;
+        } else if is_subtitle(name) || (job.req.save_thumbnail && name.ends_with(".jpg")) {
+            subtitles += usize::from(is_subtitle(name));
             let suffix = name.strip_prefix(&old_stem).map(str::to_string).unwrap_or_else(|| format!(".{name}"));
             unique_path(dir, &format!("{new_stem}{suffix}"))
         } else {
@@ -163,21 +209,13 @@ fn publish(job: &Job, tmp: &Path, dir: &Path) -> Result<(), String> {
         };
         std::fs::rename(tmp.join(name), &to).map_err(|e| format!("No pude mover el archivo: {e}"))?;
     }
-    let mut i = job.info.lock().unwrap();
-    i.name = path.file_name().unwrap().to_string_lossy().into_owned();
-    job.done.store(size, Ordering::SeqCst);
-    job.total.store(size, Ordering::SeqCst);
-    i.path = Some(path);
-    i.message = match (job.req.subs.is_empty(), subtitles) {
+    let message = match (job.req.subs.is_empty() || job.req.embed_subs, subtitles) {
         (true, _) => String::new(),
         (false, 0) => "El sitio no entregó subtítulos en esos idiomas".into(),
         (false, n) => format!("Subtítulos guardados: {n}"),
     };
-    drop(i);
-    let _ = std::fs::remove_dir_all(tmp);
-    if let Some(parent) = tmp.parent() {
-        let _ = std::fs::remove_dir(parent); // solo si quedó vacía
-    }
+    remove_staging(tmp);
+    finish(job, path, size, message);
     Ok(())
 }
 
@@ -199,7 +237,7 @@ fn attempt(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> {
 /// Idiomas pedidos, con las variantes habituales de los sitios.
 fn sub_languages(list: &str) -> String {
     let mut out = Vec::new();
-    for lang in list.split(',').map(str::trim).filter(|l| !l.is_empty() && l.len() <= 8 && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')) {
+    for lang in list.split(',').map(str::trim).filter(|l| is_language(l)) {
         out.push(lang.to_string());
         out.push(format!("{lang}-orig"));
         match lang {
@@ -209,6 +247,42 @@ fn sub_languages(list: &str) -> String {
         }
     }
     out.join(",")
+}
+
+fn is_language(l: &str) -> bool {
+    !l.is_empty() && l.len() <= 8 && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// Prefiere la pista de audio en el idioma pedido; si no existe, usa la de siempre.
+fn prefer_audio(args: &mut [String], lang: &str) {
+    if !is_language(lang) {
+        return;
+    }
+    let Some(i) = args.iter().position(|a| a == "-f").map(|i| i + 1) else { return };
+    let wanted = format!("ba[language^={lang}]");
+    let video = args[i].split('/').next().unwrap_or("").strip_suffix("+ba").map(str::to_string);
+    args[i] = match video {
+        Some(v) => format!("{v}+{wanted}/{}", args[i]),
+        None => format!("{wanted}/{}", args[i]),
+    };
+}
+
+/// Ajustes de la petición que se traducen directamente en opciones de yt-dlp.
+fn extra_args(req: &Request) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if req.sponsorblock {
+        out.extend(["--sponsorblock-remove", "sponsor,selfpromo,interaction"]);
+    }
+    if req.save_thumbnail {
+        out.extend(["--write-thumbnail", "--convert-thumbnails", "jpg"]);
+    }
+    if req.kind == "video" {
+        out.push("--embed-chapters");
+        if req.embed_subs && !req.subs.is_empty() {
+            out.push("--embed-subs");
+        }
+    }
+    out
 }
 
 fn base_command(ytdlp: &Path) -> Command {
@@ -348,7 +422,17 @@ fn summarize(json: &serde_json::Value) -> serde_json::Value {
             *best = best.max(if total > 0.0 { total + extra } else { 0.0 });
         }
     }
+    let mut audio_languages: Vec<&str> = formats.iter().filter(|f| f["acodec"] != "none").filter_map(|f| f["language"].as_str()).filter(|l| is_language(l)).collect();
+    audio_languages.sort_unstable();
+    audio_languages.dedup();
+    let names = |key: &str| v[key].as_object().map(|m| m.keys().filter(|k| is_language(k) && *k != "live_chat").cloned().collect::<Vec<_>>()).unwrap_or_default();
+    // Las traducciones automáticas son cientos: solo se ofrecen las habituales.
+    let automatic: Vec<String> = names("automatic_captions").into_iter().filter(|l| ["es", "en", "pt", "fr"].contains(&l.as_str()) || l.ends_with("-orig")).collect();
+
     serde_json::json!({
+        "audioLanguages": audio_languages,
+        "subtitles": names("subtitles"),
+        "automaticSubtitles": automatic,
         "title": v["title"],
         "uploader": v["uploader"],
         "duration": duration,
@@ -388,7 +472,12 @@ fn run(job: &Job, dir: &Path, generation: u64, url: &str, is_fallback: bool, sub
         .args(["-N", &crate::http::CONNECTIONS.load(Ordering::Relaxed).clamp(1, 16).to_string(), "--retries", "10", "--fragment-retries", "10"])
         .args(["--progress-template", "download:BJP|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s"])
         .args(["--print", "before_dl:BJM|%(.{title,uploader,duration,height,thumbnail})j"])
-        .args(format_args(&req.kind, &req.quality))
+        .args({
+            let mut args = format_args(&req.kind, &req.quality);
+            prefer_audio(&mut args, &req.audio_lang);
+            args
+        })
+        .args(extra_args(req))
         .arg("-P")
         .arg(dir)
         .args(["-o", &template]);
@@ -400,6 +489,9 @@ fn run(job: &Job, dir: &Path, generation: u64, url: &str, is_fallback: bool, sub
         let end = b.map(|b| b.to_string()).unwrap_or_else(|| "inf".into());
         cmd.args(["--download-sections", &format!("*{a}-{end}")]);
         job.info.lock().unwrap().message = "Recortando el fragmento...".into();
+    }
+    if req.kind == "transcript" {
+        cmd.arg("--skip-download");
     }
     let langs = sub_languages(&req.subs);
     if subs && !langs.is_empty() {
@@ -484,5 +576,47 @@ fn parse_line(job: &Job, line: &str, generation: u64) {
         job.info.lock().unwrap().message = "Recortando el fragmento...".into();
     } else if line.starts_with("[Merger]") || line.starts_with("[ExtractAudio]") {
         job.info.lock().unwrap().message = "Uniendo y convirtiendo...".into();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn audio_en_otro_idioma_con_respaldo() {
+        let mut video = format_args("video", "720");
+        prefer_audio(&mut video, "es");
+        let f = video.iter().position(|a| a == "-f").unwrap() + 1;
+        assert_eq!(video[f], "bv*[height<=720]+ba[language^=es]/bv*[height<=720]+ba/b[height<=720]/bv*+ba/b");
+        let mut audio = format_args("audio", "flac");
+        prefer_audio(&mut audio, "en");
+        assert!(audio.contains(&"ba[language^=en]/ba/b".to_string()) && audio.contains(&"flac".to_string()));
+        let mut same = format_args("video", "");
+        prefer_audio(&mut same, "es]; rm");
+        assert_eq!(same, format_args("video", ""));
+    }
+
+    #[test]
+    fn opciones_extra_solo_cuando_se_piden() {
+        let mut req = Request { kind: "audio".into(), ..Default::default() };
+        assert!(extra_args(&req).is_empty());
+        req.kind = "video".into();
+        req.sponsorblock = true;
+        req.embed_subs = true;
+        assert!(!extra_args(&req).contains(&"--embed-subs"), "sin idiomas no hay nada que meter");
+        req.subs = "es".into();
+        assert!(extra_args(&req).contains(&"--embed-subs") && extra_args(&req).contains(&"--sponsorblock-remove"));
+    }
+
+    #[test]
+    fn el_sondeo_informa_los_idiomas() {
+        let json = serde_json::json!({ "title": "t", "duration": 10.0,
+            "formats": [{ "acodec": "opus", "vcodec": "none", "language": "es" }, { "acodec": "opus", "vcodec": "none", "language": "en" }],
+            "subtitles": { "es": [], "live_chat": [] }, "automatic_captions": { "en-orig": [], "zu": [] } });
+        let info = summarize(&json);
+        assert_eq!(info["audioLanguages"], serde_json::json!(["en", "es"]));
+        assert_eq!(info["subtitles"], serde_json::json!(["es"]));
+        assert_eq!(info["automaticSubtitles"], serde_json::json!(["en-orig"]));
     }
 }

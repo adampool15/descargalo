@@ -1,5 +1,17 @@
 # Cambios
 
+## 1.8.0
+- Instalar ya no abre una ventana de comandos ni el Bloc de notas. La guía y los componentes están dentro de la aplicación.
+- Nuevo icono y logo.
+- Modo claro, oscuro o como el sistema.
+- Panel de opciones: analizar el enlace, recortar con una barra o escribiendo tiempos, varios fragmentos, idioma del audio, subtítulos dentro del video, quitar patrocinios y guardar miniatura.
+- Calidad 1440p y audio en M4A, Opus, FLAC y WAV.
+- Transcripción a texto desde los subtítulos, también para agentes de IA.
+- Extensión: capturar lo visible o la página completa, guardar la página (.mhtml), imprimir a PDF y listar los archivos de la página.
+- Ajustes por pestañas y guía MCP.
+- Pedir dos veces lo mismo ya no duplica la descarga.
+- Seguridad: se actualiza la biblioteca del servidor local (dos avisos RustSec de gravedad media).
+
 ## 1.7.0
 - Ver el contenido de un ZIP antes de bajarlo (desde la aplicación o el clic derecho).
 - Vigilar un hilo de foro y bajar los archivos nuevos.

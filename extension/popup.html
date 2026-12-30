@@ -2,13 +2,15 @@
 <html lang="es">
 <meta charset="utf-8">
 <style>
-  :root { color-scheme: dark; --bg:#0b1120; --card:#162036; --field:#1e2942; --line:#2d3a56; --text:#f1f5f9; --muted:#94a3b8; --accent:#2563eb; --ok:#34d399; --bad:#f87171; }
+  :root { color-scheme: dark; --bg:#0b1120; --card:#162036; --field:#1e2942; --line:#2d3a56; --text:#f1f5f9; --muted:#94a3b8; --accent:#5b52ee; --ok:#34d399; --bad:#f87171; }
+  @media (prefers-color-scheme: light) { :root { color-scheme: light; --bg:#f7f8fc; --card:#ffffff; --field:#eef0f7; --line:#d9deea; --text:#111827; --muted:#4b5563; --accent:#4f46e5; --ok:#047857; --bad:#b91c1c; } }
   * { box-sizing: border-box; }
   body { width: 400px; margin: 0; padding: 14px; background: var(--bg); color: var(--text); font: 13px "Segoe UI", system-ui, sans-serif; }
   button { font: inherit; color: inherit; background: var(--field); border: 1px solid transparent; border-radius: 8px; padding: 7px 12px; min-height: 32px; cursor: pointer; transition: background .15s, border-color .15s; }
   button:hover { border-color: var(--accent); }
-  button:focus-visible, summary:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
-  .primary { background: var(--accent); font-weight: 600; }
+  button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .primary { background: var(--accent); color: #fff; font-weight: 600; }
+  .primary small { color: #e0e7ff; }
   header { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
   header img { width: 24px; height: 24px; }
   #status { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); display: flex; align-items: center; gap: 6px; }
@@ -80,7 +82,13 @@
 </div>
 
 <h2>De esta página</h2>
-<div class="chips"><button id="text">Guardar texto</button><button id="scan">Ver imágenes</button><button id="playlist">Ver lista de reproducción</button></div>
+<div class="chips"><button id="text">Guardar texto</button><button id="scan">Ver imágenes</button><button id="files">Ver archivos</button><button id="playlist">Ver lista de reproducción</button></div>
+<h2>Guardar la página</h2>
+<div class="chips" id="captures"><button data-capture="visible">Capturar lo visible</button><button data-capture="full">Capturar página completa</button><button id="mhtml">Página web (.mhtml)</button><button id="pdf" title="Abre el diálogo de impresión: elige Guardar como PDF">Imprimir a PDF</button></div>
+<div id="filesBox" hidden>
+  <h2>Archivos <span><button id="filesSome">Descargar marcados</button> <button id="filesAll">Todos</button></span></h2>
+  <div id="fileList" class="scroll"></div>
+</div>
 
 <div id="listBox" hidden>
   <h2 id="listTitle">Lista</h2>

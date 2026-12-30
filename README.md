@@ -1,14 +1,15 @@
 <div align="center">
 
-<img src="docs/icono.png" width="96" alt="Icono de Descárgalo">
-
-# Descárgalo
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/marca/logo-oscuro.svg">
+  <img src="docs/marca/logo-claro.svg" width="340" alt="Descárgalo">
+</picture>
 
 **Descarga video, audio, imágenes y texto desde las páginas que estás viendo.**
 Aplicación en Rust para Windows y macOS, con extensión para Brave y Chrome.
 Sin anuncios, sin cuentas y sin telemetría.
 
-![Versión](https://img.shields.io/badge/versión-1.7.0-2563eb)
+![Versión](https://img.shields.io/badge/versión-1.8.0-4f46e5)
 ![Plataforma](https://img.shields.io/badge/Windows%2010%2F11-·%20macOS%2011%2B-0ea5e9)
 [![Compilación](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml/badge.svg)](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml)
 ![Rust](https://img.shields.io/badge/Rust-egui-dea584)
@@ -16,7 +17,7 @@ Sin anuncios, sin cuentas y sin telemetría.
 
 [**Windows**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-Setup.exe) · [**macOS**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-macOS.dmg) · [**Extensión**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-Extension.zip)
 
-[Instalación](#instalación) · [Cambios](CHANGELOG.md) · [Comparativa y hoja de ruta](docs/AUDITORIA.md)
+[Instalación](#instalación) · [Cambios](CHANGELOG.md) · [Guía MCP](docs/MCP.md) · [Auditoría y hoja de ruta](docs/AUDITORIA.md)
 
 <img src="docs/aplicacion.png" width="760" alt="Ventana principal de Descárgalo">
 
@@ -41,6 +42,18 @@ Sin anuncios, sin cuentas y sin telemetría.
 - **Hilos vigilados:** baja lo nuevo de un foro o una página.
 - **Conversión** de video, audio e imagen.
 - **Control desde el teléfono** y **icono en la bandeja**.
+
+## Opciones antes de descargar
+
+- **Analizar enlace** muestra la duración y los idiomas disponibles.
+- **Recorte** con barra de dos manijas o escribiendo tiempos. **Apartar y marcar otro** baja varios fragmentos.
+- Idioma del audio, subtítulos en archivo o dentro del video, quitar patrocinios y guardar la miniatura.
+- **Transcripción (.txt)** a partir de los subtítulos del sitio.
+- Video de 480p a 4K y audio en MP3, M4A, Opus, FLAC o WAV.
+
+## Guardar la página (extensión)
+
+Captura de lo visible o de la página completa, copia `.mhtml`, impresión a PDF y lista de archivos (PDF, Office, ZIP y otros). La captura completa cubre el desplazamiento principal de la página; las zonas con desplazamiento propio solo salen en la parte visible.
 
 ## ZIP, hilos y conversión
 
@@ -78,17 +91,7 @@ Cambia posición, tamaño, estilo y color, déjalo siempre visible, ocúltalo en
 
 ## Agentes de IA (MCP)
 
-1. En la aplicación abre **Ajustes** y activa **Permitir agentes de IA (MCP)**.
-2. Pulsa **Copiar configuración MCP** y pégala en tu cliente (Claude Desktop, Claude Code, Cursor u otro).
-3. El agente dispone de tres herramientas: `descargar` (hasta 100 enlaces), `estado` y `cancelar`.
-
-Límites:
-
-- Solo direcciones públicas de Internet. No `localhost`, red interna ni archivos del equipo.
-- Cada agente ve y cancela únicamente lo que pidieron agentes. No borra ni abre archivos.
-- Las descargas van a la carpeta `Agentes`.
-- La aplicación exige un token aleatorio guardado en tu equipo.
-- En videos, que procesa yt-dlp, solo se comprueba la dirección inicial y no sus redirecciones.
+Funciona con la app de escritorio de Claude y con Claude Code, usando tu plan y sin clave de API. Actívalo en **Ajustes > Agentes de IA** y sigue la [guía MCP](docs/MCP.md). Viene desactivado y solo permite direcciones públicas.
 
 ## Comprobar que el archivo es auténtico
 
@@ -104,8 +107,8 @@ También puedes comparar la huella con `SHA256SUMS.txt` de la [versión publicad
 
 ### Aplicación y extensión
 1. Ejecuta `Descargalo-Setup.exe`. Si Windows muestra "Windows protegió su PC", pulsa **Más información** y **Ejecutar de todas formas** (el instalador no tiene certificado de Windows).
-2. Deja marcada la instalación de componentes (yt-dlp, FFmpeg y Deno).
-3. Abre `brave://extensions` o `chrome://extensions`, activa **Modo de desarrollador**, pulsa **Cargar descomprimida** y elige `%LOCALAPPDATA%\Programs\Descargalo\extension`.
+2. Al abrir la aplicación por primera vez, pulsa **Instalar ahora** para los componentes (yt-dlp, FFmpeg y Deno).
+3. Abre `brave://extensions` o `chrome://extensions`, activa **Modo de desarrollador**, pulsa **Cargar descomprimida** y elige `%LOCALAPPDATA%\Programs\Descargalo\extension` (la guía de la aplicación copia la ruta).
 4. Recarga las pestañas abiertas.
 
 Si tenías la versión anterior (Bajador), el instalador la quita y conserva la configuración y el historial. En el navegador pulsa **Recargar** en la extensión. Si prefieres cargarla desde la carpeta nueva, quítala y vuelve a cargarla (se pierden sus ajustes).

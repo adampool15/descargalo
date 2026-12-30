@@ -1,39 +1,38 @@
 mod extra;
+mod help;
+mod options;
+mod settings;
+mod theme;
+
+use theme::palette;
 
 use crate::job::*;
 use crate::manager::Manager;
 use crate::util::{duration, human, quality_label};
-use crate::ytdlp::{find_tool, hidden};
-use eframe::egui::{self, vec2, Color32, FontId, RichText, Rounding, Stroke};
+use crate::ytdlp::{hidden};
+use eframe::egui::{self, vec2, Color32, RichText, Rounding, Stroke};
 use std::collections::{HashMap, HashSet};
 use std::process::Command;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-// Paleta: fondo azul noche, un solo color de acción y colores de estado.
-const BG: Color32 = Color32::from_rgb(11, 17, 32);
-const PANEL: Color32 = Color32::from_rgb(15, 23, 42);
-const CARD: Color32 = Color32::from_rgb(22, 32, 54);
-const FIELD: Color32 = Color32::from_rgb(30, 41, 66);
-const BORDER: Color32 = Color32::from_rgb(45, 58, 86);
-const TEXT: Color32 = Color32::from_rgb(241, 245, 249);
-const MUTED: Color32 = Color32::from_rgb(148, 163, 184);
-const ACCENT: Color32 = Color32::from_rgb(59, 130, 246);
-const OK: Color32 = Color32::from_rgb(52, 211, 153);
-const WARN: Color32 = Color32::from_rgb(251, 191, 36);
-const DANGER: Color32 = Color32::from_rgb(248, 113, 113);
-
 const ICON: &[u8] = include_bytes!("../../extension/icon128.png");
 
-const MODES: [(&str, &str, &str); 8] = [
+const MODES: [(&str, &str, &str); 14] = [
     ("Video, mejor calidad", "video", ""),
     ("Video 2160p (4K)", "video", "2160"),
+    ("Video 1440p", "video", "1440"),
     ("Video 1080p", "video", "1080"),
     ("Video 720p", "video", "720"),
     ("Video 480p", "video", "480"),
     ("Audio MP3", "audio", "mp3"),
+    ("Audio M4A", "audio", "m4a"),
+    ("Audio Opus", "audio", "opus"),
+    ("Audio FLAC", "audio", "flac"),
+    ("Audio WAV", "audio", "wav"),
     ("Audio original", "audio", ""),
+    ("Transcripción (.txt)", "transcript", ""),
     ("Archivo directo", "direct", ""),
 ];
 const BATCH_FORMATS: [(&str, &str, &str); 5] =
@@ -50,10 +49,10 @@ struct App {
     checked: Instant,
     textures: HashMap<u64, egui::TextureHandle>,
     logo: egui::TextureHandle,
-    subs: bool,
-    languages: String,
-    start: String,
-    end: String,
+    opts: options::Options,
+    /// Pestaña abierta en Ajustes.
+    section: usize,
+    help: bool,
     search: String,
     notice: String,
     selecting: bool,
@@ -161,10 +160,6 @@ fn mcp_config() -> String {
     serde_json::to_string_pretty(&serde_json::json!({ "mcpServers": { "descargalo": { "command": exe, "args": ["mcp"] } } })).unwrap_or_default()
 }
 
-fn missing_tools() -> Vec<&'static str> {
-    ["yt-dlp", "ffmpeg", "deno"].into_iter().filter(|t| find_tool(t).is_none()).collect()
-}
-
 fn icon_image() -> Option<image::RgbaImage> {
     image::load_from_memory(ICON).ok().map(|i| i.to_rgba8())
 }
@@ -186,7 +181,8 @@ pub fn run(manager: Arc<Manager>, minimized: bool) -> eframe::Result<()> {
             if minimized {
                 cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
             }
-            theme(&cc.egui_ctx);
+            theme::install(&cc.egui_ctx);
+            cc.egui_ctx.set_theme(theme::preference(&manager.config.lock().unwrap().theme));
             let ctx = cc.egui_ctx.clone();
             let show = cc.egui_ctx.clone();
             *manager.on_show.lock().unwrap() = Some(Box::new(move || crate::tray::show(&show)));
@@ -201,6 +197,7 @@ pub fn run(manager: Arc<Manager>, minimized: bool) -> eframe::Result<()> {
                 egui::ColorImage::from_rgba_unmultiplied(size, i.as_raw())
             });
             let logo = cc.egui_ctx.load_texture("logo", logo.unwrap_or_default(), egui::TextureOptions::LINEAR);
+            let welcomed = manager.config.lock().unwrap().welcomed;
             let copied = Arc::new(Mutex::new(None));
             watch_clipboard(manager.clone(), copied.clone(), cc.egui_ctx.clone());
             Ok(Box::new(App {
@@ -208,14 +205,13 @@ pub fn run(manager: Arc<Manager>, minimized: bool) -> eframe::Result<()> {
                 url: String::new(),
                 mode: 0,
                 tab: 0,
-                missing: missing_tools(),
+                missing: crate::components::missing(),
                 checked: Instant::now(),
                 textures: HashMap::new(),
                 logo,
-                subs: false,
-                languages: "es,en".into(),
-                start: String::new(),
-                end: String::new(),
+                opts: Default::default(),
+                section: 0,
+                help: !welcomed && !minimized,
                 search: String::new(),
                 notice: String::new(),
                 selecting: false,
@@ -240,50 +236,8 @@ pub fn run(manager: Arc<Manager>, minimized: bool) -> eframe::Result<()> {
     )
 }
 
-/// Usa la tipografía de Windows (Segoe UI) si está disponible.
-fn theme(ctx: &egui::Context) {
-    let mut fonts = egui::FontDefinitions::default();
-    let windir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
-    if let Ok(data) = std::fs::read(format!("{windir}\\Fonts\\segoeui.ttf")) {
-        fonts.font_data.insert("segoe".into(), egui::FontData::from_owned(data));
-        fonts.families.get_mut(&egui::FontFamily::Proportional).unwrap().insert(0, "segoe".into());
-    }
-    ctx.set_fonts(fonts);
-    ctx.set_theme(egui::Theme::Dark);
-    ctx.all_styles_mut(|s| {
-        use egui::TextStyle::*;
-        s.text_styles = [
-            (Heading, FontId::proportional(20.0)),
-            (Body, FontId::proportional(14.0)),
-            (Button, FontId::proportional(14.0)),
-            (Small, FontId::proportional(12.0)),
-            (Monospace, FontId::monospace(13.0)),
-        ]
-        .into();
-        s.spacing.item_spacing = vec2(8.0, 8.0);
-        s.spacing.button_padding = vec2(12.0, 6.0);
-        s.spacing.interact_size.y = 32.0;
-        let v = &mut s.visuals;
-        v.panel_fill = BG;
-        v.window_fill = CARD;
-        v.extreme_bg_color = FIELD;
-        v.override_text_color = Some(TEXT);
-        v.selection.bg_fill = ACCENT.gamma_multiply(0.55);
-        v.selection.stroke = Stroke::new(1.0_f32, TEXT);
-        v.hyperlink_color = Color32::from_rgb(147, 197, 253);
-        for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
-            w.rounding = Rounding::same(8.0);
-        }
-        v.widgets.inactive.weak_bg_fill = FIELD;
-        v.widgets.inactive.bg_fill = FIELD;
-        v.widgets.hovered.weak_bg_fill = BORDER;
-        v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, ACCENT);
-        v.widgets.active.weak_bg_fill = ACCENT;
-    });
-}
-
 fn primary(text: &str) -> egui::Button<'_> {
-    egui::Button::new(RichText::new(text).color(Color32::WHITE).strong()).fill(ACCENT)
+    egui::Button::new(RichText::new(text).color(Color32::WHITE).strong()).fill(theme::LIGHT.accent)
 }
 
 fn open_path(path: &std::path::Path, select: bool) {
@@ -321,16 +275,16 @@ fn is_media(path: &std::path::Path) -> bool {
 
 /// Marcador cuando no hay miniatura: un símbolo dibujado según el tipo.
 fn placeholder(p: &egui::Painter, rect: egui::Rect, kind: &str) {
-    p.rect_filled(rect, Rounding::same(8.0), FIELD);
+    p.rect_filled(rect, Rounding::same(8.0), palette(p.ctx()).field);
     let c = rect.center();
-    let stroke = Stroke::new(2.0_f32, MUTED);
+    let stroke = Stroke::new(2.0_f32, palette(p.ctx()).muted);
     match kind {
         "video" => {
             let tri = vec![c + vec2(-8.0, -11.0), c + vec2(12.0, 0.0), c + vec2(-8.0, 11.0)];
-            p.add(egui::Shape::convex_polygon(tri, MUTED, Stroke::NONE));
+            p.add(egui::Shape::convex_polygon(tri, palette(p.ctx()).muted, Stroke::NONE));
         }
         "audio" => {
-            p.circle_filled(c + vec2(-6.0, 9.0), 5.0, MUTED);
+            p.circle_filled(c + vec2(-6.0, 9.0), 5.0, palette(p.ctx()).muted);
             p.line_segment([c + vec2(-2.0, 9.0), c + vec2(-2.0, -12.0)], stroke);
             p.line_segment([c + vec2(-2.0, -12.0), c + vec2(10.0, -7.0)], stroke);
         }
@@ -355,15 +309,9 @@ fn matches_tab(tab: usize, state: u8) -> bool {
 impl App {
     fn request(&self, url: String) -> Request {
         let (_, kind, quality) = MODES[self.mode];
-        Request {
-            kind: kind.into(),
-            url,
-            quality: quality.into(),
-            subs: if self.subs && kind != "direct" { self.languages.clone() } else { String::new() },
-            start: self.start.clone(),
-            end: self.end.clone(),
-            ..Default::default()
-        }
+        let mut req = Request { kind: kind.into(), url, quality: quality.into(), ..Default::default() };
+        self.opts.apply(&mut req);
+        req
     }
 
     /// Admite varios enlaces a la vez, separados por espacios o saltos de línea.
@@ -371,14 +319,27 @@ impl App {
         let urls: Vec<String> = self.url.split_whitespace().map(str::to_string).collect();
         let mut rejected = Vec::new();
         self.notice.clear();
+        // Un recorte escrito para un video no se aplica a varios enlaces a la vez.
+        let cuts = if urls.len() == 1 { self.opts.cuts() } else { vec![Default::default()] };
         for url in &urls {
-            if let Err(e) = self.manager.add(self.request(url.clone())) {
-                rejected.push(url.clone());
-                self.notice = e;
+            for (start, end) in &cuts {
+                let mut req = self.request(url.clone());
+                if req.kind != "direct" && req.kind != "transcript" {
+                    (req.start, req.end) = (start.clone(), end.clone());
+                }
+                if let Err(e) = self.manager.add(req) {
+                    rejected.push(url.clone());
+                    self.notice = e;
+                    break;
+                }
+                if matches!(MODES[self.mode].1, "direct" | "transcript") {
+                    break;
+                }
             }
         }
         if rejected.len() < urls.len() {
             self.tab = 0;
+            self.opts.forget_video();
         }
         self.url = rejected.join(" ");
     }
@@ -426,7 +387,7 @@ impl App {
             .show(ctx, |ui| {
                 ui.set_width(520.0);
                 if !list.error.is_empty() {
-                    ui.colored_label(DANGER, &list.error);
+                    ui.colored_label(palette(ui.ctx()).danger, &list.error);
                 } else if list.entries.is_empty() {
                     ui.horizontal(|ui| {
                         ui.spinner();
@@ -442,16 +403,16 @@ impl App {
                         if ui.button("Desmarcar todo").clicked() {
                             list.entries.iter_mut().for_each(|e| e.chosen = false);
                         }
-                        ui.label(RichText::new(format!("{chosen} de {}", list.entries.len())).color(MUTED));
+                        ui.label(RichText::new(format!("{chosen} de {}", list.entries.len())).color(palette(ui.ctx()).muted));
                     });
                     egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
                         for (i, e) in list.entries.iter_mut().enumerate() {
                             let name = if e.title.is_empty() { &e.url } else { &e.title };
                             let time = e.duration.map(|d| format!("  ·  {}", duration(d))).unwrap_or_default();
-                            ui.checkbox(&mut e.chosen, format!("{}. {name}{time}", i + 1));
+                            theme::checkbox(ui, true, &mut e.chosen, format!("{}. {name}{time}", i + 1));
                         }
                     });
-                    ui.label(RichText::new(format!("Formato: {}. Se guardan en una carpeta con el nombre de la lista.", MODES[self.mode].0)).small().color(MUTED));
+                    ui.label(RichText::new(format!("Formato: {}. Se guardan en una carpeta con el nombre de la lista.", MODES[self.mode].0)).small().color(palette(ui.ctx()).muted));
                     download = ui.add_enabled(chosen > 0, primary(&format!("Descargar {chosen}"))).clicked();
                 }
             });
@@ -461,6 +422,7 @@ impl App {
                 if req.kind == "direct" {
                     req.kind = "video".into();
                 }
+                (req.start, req.end) = Default::default();
                 req.title = e.title.clone();
                 req.folder = list.title.clone();
                 req.number = i as u32 + 1;
@@ -491,8 +453,8 @@ impl App {
         let mut go = false;
         egui::Window::new("Descarga por lote").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).open(&mut open).show(ctx, |ui| {
             ui.set_width(560.0);
-            ui.label(RichText::new("Un enlace por línea, o arrastra aquí un archivo .txt.").color(MUTED));
-            ui.label(RichText::new("Rangos: https://sitio/foto[01-20].jpg. Para verificar un archivo, escribe su SHA-256 después del enlace.").small().color(MUTED));
+            ui.label(RichText::new("Un enlace por línea, o arrastra aquí un archivo .txt.").color(palette(ui.ctx()).muted));
+            ui.label(RichText::new("Rangos: https://sitio/foto[01-20].jpg. Para verificar un archivo, escribe su SHA-256 después del enlace.").small().color(palette(ui.ctx()).muted));
             egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
                 ui.add(egui::TextEdit::multiline(&mut text).desired_rows(10).desired_width(f32::INFINITY));
             });
@@ -504,7 +466,7 @@ impl App {
                 });
                 go = ui.add_enabled(!items.is_empty(), primary(&format!("Descargar {}", items.len()))).clicked();
                 if items.len() == crate::batch::MAX {
-                    ui.colored_label(WARN, format!("Máximo {} por lote", crate::batch::MAX));
+                    ui.colored_label(palette(ui.ctx()).warn, format!("Máximo {} por lote", crate::batch::MAX));
                 }
             });
         });
@@ -532,74 +494,6 @@ impl App {
         } else if open {
             self.batch = Some(text);
         }
-    }
-
-    fn settings_window(&mut self, ctx: &egui::Context) {
-        if !self.settings {
-            return;
-        }
-        let mut open = true;
-        let mut c = self.manager.config.lock().unwrap().clone();
-        let mut changed = false;
-        egui::Window::new("Ajustes").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).open(&mut open).show(ctx, |ui| {
-            ui.set_width(460.0);
-            let room = ui.ctx().screen_rect().height() - 110.0;
-            egui::ScrollArea::vertical().max_height(room).min_scrolled_height(room).show(ui, |ui| {
-            egui::Grid::new("ajustes").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
-                ui.label("Conexiones por archivo");
-                changed |= ui.add(egui::DragValue::new(&mut c.connections).range(1..=16)).changed();
-                ui.end_row();
-                ui.label("Límite por descarga").on_hover_text("0 = sin límite. Se aplica a las que empiecen o se reanuden");
-                changed |= ui.add(egui::DragValue::new(&mut c.speed_limit).range(0..=1_000_000).speed(50).suffix(" KB/s")).changed();
-                ui.end_row();
-                ui.label("Proxy");
-                changed |= ui.add(egui::TextEdit::singleline(&mut c.proxy).hint_text("sin proxy").desired_width(220.0)).on_hover_text("http://host:8080 o socks5://host:1080").changed();
-                ui.end_row();
-            });
-            changed |= ui.checkbox(&mut c.by_type, "Separar en carpetas por tipo").changed();
-            changed |= ui.checkbox(&mut c.clipboard, "Ofrecer descargar los enlaces que copie").changed();
-            changed |= ui.checkbox(&mut c.auto_update, "Actualizar yt-dlp automáticamente").changed();
-            ui.horizontal(|ui| {
-                let (running, message) = {
-                    let u = self.manager.updater.lock().unwrap();
-                    (u.running, u.message.clone())
-                };
-                if ui.add_enabled(!running, egui::Button::new("Actualizar ahora")).clicked() {
-                    crate::update::start(self.manager.clone());
-                }
-                ui.label(RichText::new(message).small().color(MUTED));
-            });
-            ui.separator();
-            changed |= ui.checkbox(&mut c.agents, "Permitir agentes de IA (MCP)").changed();
-            ui.label(RichText::new("Solo pueden pedir descargas de Internet, ver las suyas y cancelarlas. No borran ni abren archivos.").small().color(MUTED));
-            if c.agents && ui.button("Copiar configuración MCP").clicked() {
-                ui.ctx().copy_text(mcp_config());
-                self.notice = "Configuración MCP copiada".into();
-            }
-            ui.separator();
-            changed |= self.extra_settings(ui, &mut c);
-            ui.separator();
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("Descárgalo {} · Hecho por Diego Sánchez (Diesan)", env!("CARGO_PKG_VERSION"))).small().color(MUTED));
-                if ui.link("diesan.pages.dev").clicked() {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab("https://diesan.pages.dev"));
-                }
-            });
-            });
-        });
-        if changed {
-            if c.agents {
-                let _ = crate::security::token();
-            }
-            *self.manager.config.lock().unwrap() = c;
-            self.manager.apply_network();
-            self.manager.save_config();
-            self.manager.save_history();
-        }
-        if !open {
-            self.extra.phone_link = None;
-        }
-        self.settings = open;
     }
 
     /// Avisos al terminar y suspensión o apagado con cuenta atrás.
@@ -652,7 +546,7 @@ impl App {
         let scheduled = *self.manager.start_at.lock().unwrap();
         if let Some(when) = scheduled {
             ui.horizontal(|ui| {
-                ui.colored_label(WARN, format!("La cola empezará el {}. Deja la aplicación abierta y el equipo encendido.", when.format("%d/%m a las %H:%M")));
+                ui.colored_label(palette(ui.ctx()).warn, format!("La cola empezará el {}. Deja la aplicación abierta y el equipo encendido.", when.format("%d/%m a las %H:%M")));
                 if ui.button("Empezar ya").clicked() {
                     self.manager.start_now();
                 }
@@ -665,7 +559,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label("Enlace copiado:");
                 let short: String = url.chars().take(70).collect();
-                ui.label(RichText::new(short).color(MUTED)).on_hover_text(&url);
+                ui.label(RichText::new(short).color(palette(ui.ctx()).muted)).on_hover_text(&url);
                 if ui.add(primary("Descargar")).clicked() {
                     let mut req = self.request(url.clone());
                     if crate::batch::is_file(&url) {
@@ -687,32 +581,6 @@ impl App {
         if let Some(sum) = self.checksum.lock().unwrap().take() {
             ui.ctx().copy_text(sum.clone());
             self.notice = format!("SHA-256 copiado: {sum}");
-        }
-    }
-
-    fn options(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.checkbox(&mut self.subs, "Subtítulos");
-            ui.add_enabled(self.subs, egui::TextEdit::singleline(&mut self.languages).desired_width(70.0))
-                .on_hover_text("Idiomas separados por comas, por ejemplo es,en");
-            ui.add_space(12.0);
-            ui.label(RichText::new("Recortar desde").color(MUTED));
-            ui.add(egui::TextEdit::singleline(&mut self.start).hint_text("0:00").desired_width(60.0));
-            ui.label(RichText::new("hasta").color(MUTED));
-            ui.add(egui::TextEdit::singleline(&mut self.end).hint_text("final").desired_width(60.0));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let ready = !self.url.trim().is_empty();
-                if ui.add_enabled(ready, egui::Button::new("Ver lista de reproducción")).clicked() {
-                    self.open_playlist(ui.ctx());
-                }
-                let first = self.url.split_whitespace().next().unwrap_or("").to_string();
-                if extra::is_zip(&first) && ui.button("Ver contenido del ZIP").clicked() {
-                    self.open_zip(ui.ctx(), Request { url: first, ..Default::default() });
-                }
-            });
-        });
-        if !self.notice.is_empty() {
-            ui.colored_label(DANGER, &self.notice);
         }
     }
 
@@ -771,12 +639,12 @@ impl App {
     fn header(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add(egui::Image::new(&self.logo).fit_to_exact_size(vec2(32.0, 32.0)));
-            ui.label(RichText::new("Descárgalo").heading().strong());
-            ui.add_space(12.0);
-            let field_width = (ui.available_width() - 370.0).max(140.0);
+            ui.label(RichText::new("descárgalo").size(21.0).strong());
+            ui.add_space(8.0);
+            let field_width = (ui.available_width() - 420.0).max(140.0);
             let field = ui.add(
                 egui::TextEdit::singleline(&mut self.url)
-                    .hint_text(RichText::new("Pega uno o varios enlaces").color(MUTED))
+                    .hint_text(RichText::new("Pega uno o varios enlaces").color(palette(ui.ctx()).muted))
                     .margin(vec2(12.0, 8.0))
                     .desired_width(field_width),
             );
@@ -792,6 +660,16 @@ impl App {
             if ui.button("Lote").on_hover_text("Muchos enlaces a la vez, rangos o un archivo .txt").clicked() {
                 self.batch = Some(std::mem::take(&mut self.url).split_whitespace().collect::<Vec<_>>().join("\n"));
             }
+            let dark = ui.visuals().dark_mode;
+            let (icon, tip) = if dark { ("☀", "Cambiar a modo claro") } else { ("🌙", "Cambiar a modo oscuro") };
+            let toggle = ui.button(icon).on_hover_text(tip);
+            toggle.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
+            if toggle.clicked() {
+                let next = if dark { "light" } else { "dark" };
+                self.manager.config.lock().unwrap().theme = next.into();
+                ui.ctx().set_theme(theme::preference(next));
+                self.manager.save_config();
+            }
         });
     }
 
@@ -801,7 +679,7 @@ impl App {
                 let c = self.manager.config.lock().unwrap();
                 (c.folder.clone(), c.parallel)
             };
-            ui.label(RichText::new("Guardar en").color(MUTED));
+            ui.label(RichText::new("Guardar en").color(palette(ui.ctx()).muted));
             if ui.link(folder.display().to_string()).on_hover_text("Abrir la carpeta").clicked() {
                 let _ = std::fs::create_dir_all(&folder);
                 open_path(&folder, false);
@@ -818,7 +696,7 @@ impl App {
                     self.manager.save_config();
                     self.manager.schedule();
                 }
-                ui.label(RichText::new("Descargas simultáneas").color(MUTED)).on_hover_text("Con 1 se descargan una por una");
+                ui.label(RichText::new("Descargas simultáneas").color(palette(ui.ctx()).muted)).on_hover_text("Con 1 se descargan una por una");
             });
         });
         ui.horizontal(|ui| {
@@ -838,7 +716,7 @@ impl App {
                 }
             }
             ui.add_space(8.0);
-            ui.label(RichText::new("Empezar la cola a las").color(MUTED));
+            ui.label(RichText::new("Empezar la cola a las").color(palette(ui.ctx()).muted));
             ui.add(egui::TextEdit::singleline(&mut self.program).hint_text("23:30").desired_width(56.0));
             if ui.add_enabled(!self.program.trim().is_empty(), egui::Button::new("Programar")).clicked() {
                 match self.manager.program(&self.program) {
@@ -847,7 +725,7 @@ impl App {
                 }
             }
             ui.add_space(16.0);
-            ui.label(RichText::new("Al terminar").color(MUTED));
+            ui.label(RichText::new("Al terminar").color(palette(ui.ctx()).muted));
             egui::ComboBox::from_id_salt("after").width(170.0).selected_text(AFTER[self.after]).show_ui(ui, |ui| {
                 for (i, name) in AFTER.iter().enumerate() {
                     ui.selectable_value(&mut self.after, i, *name);
@@ -869,20 +747,20 @@ impl App {
             self.textures.insert(job.id, ui.ctx().load_texture(format!("t{}", job.id), image, egui::TextureOptions::LINEAR));
         }
         let (label, color) = [
-            ("En cola", MUTED),
-            ("Descargando", ACCENT),
-            ("Pausado", WARN),
-            ("Completado", OK),
-            ("Error", DANGER),
-            ("Cancelado", MUTED),
+            ("En cola", palette(ui.ctx()).muted),
+            ("Descargando", palette(ui.ctx()).accent),
+            ("Pausado", palette(ui.ctx()).warn),
+            ("Completado", palette(ui.ctx()).ok),
+            ("Error", palette(ui.ctx()).danger),
+            ("Cancelado", palette(ui.ctx()).muted),
         ][state as usize];
 
-        egui::Frame::none().fill(CARD).rounding(12.0).stroke(Stroke::new(1.0_f32, BORDER)).inner_margin(12.0).show(ui, |ui| {
+        egui::Frame::none().fill(palette(ui.ctx()).card).rounding(12.0).stroke(Stroke::new(1.0_f32, palette(ui.ctx()).border)).inner_margin(12.0).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_top(|ui| {
                 if self.selecting {
                     let mut on = self.selected.contains(&job.id);
-                    if ui.checkbox(&mut on, "").changed() {
+                    if theme::checkbox(ui, true, &mut on, "").changed() {
                         if on {
                             self.selected.insert(job.id);
                         } else {
@@ -916,7 +794,7 @@ impl App {
                     if let Ok(u) = url::Url::parse(&job.req.url) {
                         details.extend(u.host_str().map(|h| h.trim_start_matches("www.").to_string()));
                     }
-                    ui.add(egui::Label::new(RichText::new(details.join("  ·  ")).small().color(MUTED)).truncate());
+                    ui.add(egui::Label::new(RichText::new(details.join("  ·  ")).small().color(palette(ui.ctx()).muted)).truncate());
 
                     if state != DONE {
                         let fraction = if total > 0 { (done as f32 / total as f32).min(1.0) } else { 0.0 };
@@ -941,7 +819,7 @@ impl App {
                                 status.push(format!("faltan {}", duration((total - done) as f64 / speed)));
                             }
                         }
-                        ui.label(RichText::new(status.join("  ·  ")).small().color(MUTED));
+                        ui.label(RichText::new(status.join("  ·  ")).small().color(palette(ui.ctx()).muted));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.button("Quitar").on_hover_text("Quita de la lista; no borra el archivo terminado").clicked() {
                                 *remove = Some(job.id);
@@ -1006,7 +884,7 @@ impl App {
                         }
                     }
                     if !message.is_empty() {
-                        let color = if state == FAILED { DANGER } else { MUTED };
+                        let color = if state == FAILED { palette(ui.ctx()).danger } else { palette(ui.ctx()).muted };
                         ui.add(egui::Label::new(RichText::new(message).small().color(color)).wrap());
                     }
                 });
@@ -1018,35 +896,35 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         if !self.missing.is_empty() && self.checked.elapsed() > Duration::from_secs(5) {
-            self.missing = missing_tools();
+            self.missing = crate::components::missing();
             self.checked = Instant::now();
         }
-        let bar = egui::Frame::none().fill(PANEL).inner_margin(egui::Margin::symmetric(16.0, 12.0));
+        let bar = egui::Frame::none().fill(palette(ctx).bg).inner_margin(egui::Margin::symmetric(16.0, 12.0));
         egui::TopBottomPanel::top("top").frame(bar).show(ctx, |ui| {
             self.header(ui);
             self.options(ui);
             self.banners(ui);
         });
         egui::TopBottomPanel::bottom("bottom").frame(bar).show(ctx, |ui| self.footer(ui));
-        let body = egui::Frame::none().fill(BG).inner_margin(16.0);
+        let body = egui::Frame::none().fill(palette(ctx).bg).inner_margin(16.0);
         egui::CentralPanel::default().frame(body).show(ctx, |ui| {
             let jobs = self.manager.jobs.lock().unwrap().clone();
             ui.horizontal(|ui| {
                 for (i, name) in TABS.iter().enumerate() {
                     let count = jobs.iter().filter(|j| matches_tab(i, j.state())).count();
                     let selected = self.tab == i;
-                    let text = RichText::new(format!("{name}  {count}")).color(if selected { TEXT } else { MUTED });
-                    let fill = if selected { FIELD } else { Color32::TRANSPARENT };
+                    let text = RichText::new(format!("{name}  {count}")).color(if selected { palette(ui.ctx()).text } else { palette(ui.ctx()).muted });
+                    let fill = if selected { palette(ui.ctx()).field } else { Color32::TRANSPARENT };
                     if ui.add(egui::Button::new(text).fill(fill).rounding(16.0)).clicked() {
                         self.tab = i;
                     }
                 }
             });
             if !self.missing.is_empty() {
-                egui::Frame::none().fill(FIELD).rounding(8.0).stroke(Stroke::new(1.0_f32, WARN)).inner_margin(10.0).show(ui, |ui| {
+                let p = palette(ui.ctx());
+                egui::Frame::none().fill(p.card).rounding(10.0).stroke(Stroke::new(1.0_f32, p.warn)).inner_margin(12.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    let how = if cfg!(windows) { "Abre \"Instalar componentes\" en el menú Inicio." } else { "En Terminal: brew install yt-dlp ffmpeg deno" };
-                    ui.label(format!("Faltan componentes: {}. {how}", self.missing.join(", ")));
+                    self.components(ui);
                 });
             }
             ui.add_space(4.0);
@@ -1063,7 +941,7 @@ impl eframe::App for App {
                     ui.add_space((ui.available_height() / 2.0 - 70.0).max(0.0));
                     ui.add(egui::Image::new(&self.logo).fit_to_exact_size(vec2(56.0, 56.0)).tint(Color32::from_white_alpha(150)));
                     ui.label(RichText::new(if jobs.is_empty() { "Todavía no hay descargas" } else { "Nada en esta pestaña" }).size(16.0).strong());
-                    ui.label(RichText::new("Pega un enlace arriba o usa el botón \"Descargar\" sobre cualquier video.").color(MUTED));
+                    ui.label(RichText::new("Pega un enlace arriba o usa el botón \"Descargar\" sobre cualquier video.").color(palette(ui.ctx()).muted));
                 });
                 return;
             }
@@ -1081,6 +959,7 @@ impl eframe::App for App {
         self.playlist_window(ctx);
         self.batch_window(ctx);
         self.settings_window(ctx);
+        self.help_window(ctx);
         self.incoming(ctx);
         self.extra_windows(ctx);
         if ctx.input(|i| i.viewport().close_requested()) && self.tray.is_some() && self.manager.config.lock().unwrap().tray_close {

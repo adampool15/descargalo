@@ -121,7 +121,9 @@ pub fn quality_label(kind: &str, quality: &str, height: Option<u32>, name: &str)
     let ext = std::path::Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_uppercase();
     match kind {
         "audio" if quality == "mp3" => "MP3".into(),
+        "audio" if !quality.is_empty() => quality.to_uppercase(),
         "audio" => "Audio original".into(),
+        "transcript" => "Transcripción".into(),
         "text" => "Texto".into(),
         "video" => match height.map(|h| h.to_string()).or_else(|| (!quality.is_empty()).then(|| quality.to_string())) {
             Some(h) => format!("Video {h}p"),

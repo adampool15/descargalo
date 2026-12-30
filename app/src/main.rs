@@ -1,5 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod batch;
+mod components;
+mod transcript;
 mod convert;
 mod remote;
 mod vault;

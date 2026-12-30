@@ -66,12 +66,14 @@ pub fn agent_request(url: &str, quality: &str) -> Result<crate::job::Request, St
     let (kind, quality) = match quality {
         "mp3" => ("audio", "mp3"),
         "archivo" => ("direct", ""),
+        "transcripcion" => ("transcript", ""),
         "1080" | "720" | "480" => ("video", quality),
         "mejor" => ("video", ""),
         _ if crate::batch::is_file(parsed.as_str()) => ("direct", ""),
         _ => ("video", ""),
     };
-    Ok(crate::job::Request { kind: kind.into(), url: url.into(), quality: quality.into(), folder: "Agentes".into(), agent: true, ..Default::default() })
+    let subs = if kind == "transcript" { "es,en".into() } else { String::new() };
+    Ok(crate::job::Request { subs, kind: kind.into(), url: url.into(), quality: quality.into(), folder: "Agentes".into(), agent: true, ..Default::default() })
 }
 
 /// Órdenes de agentes: solo ven y tocan lo que ellos mismos pidieron.
@@ -106,8 +108,34 @@ fn agent(route: &str, data: &[u8], manager: &Arc<Manager>) -> (u16, String) {
             }
             _ => error(404, "no es una descarga pedida por un agente"),
         },
+        "/agent/text" => match serde_json::from_slice::<serde_json::Value>(data).ok().and_then(|v| v["id"].as_u64()).and_then(|id| transcript_text(manager, id)) {
+            Some((text, cut)) => (200, serde_json::json!({ "texto": text, "recortado": cut }).to_string()),
+            None => error(404, "no hay una transcripción terminada de un agente con ese id"),
+        },
         _ => error(404, "no existe"),
     }
+}
+
+/// Tope de lo que un agente lee de una vez, en bytes.
+const MAX_TEXT: usize = 100_000;
+
+/// Solo transcripciones terminadas que pidió un agente: nunca otros archivos del equipo.
+fn transcript_text(manager: &Arc<Manager>, id: u64) -> Option<(String, bool)> {
+    let path = {
+        let jobs = manager.jobs.lock().unwrap();
+        let job = jobs.iter().find(|j| j.id == id && j.req.agent && j.req.kind == "transcript" && j.state() == crate::job::DONE)?;
+        let path = job.info.lock().unwrap().path.clone();
+        path?
+    };
+    let mut data = Vec::new();
+    std::fs::File::open(path).ok()?.take(MAX_TEXT as u64 + 1).read_to_end(&mut data).ok()?;
+    let cut = data.len() > MAX_TEXT;
+    data.truncate(MAX_TEXT);
+    // El corte puede caer en mitad de una letra.
+    if let Err(e) = std::str::from_utf8(&data) {
+        data.truncate(e.valid_up_to());
+    }
+    Some((String::from_utf8(data).ok()?, cut))
 }
 
 fn handle(mut req: Request, manager: &Arc<Manager>) {
@@ -215,6 +243,30 @@ fn error(code: u16, message: &str) -> (u16, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn un_agente_pide_transcripciones_y_solo_lee_las_suyas() {
+        crate::test_env();
+        let r = agent_request("https://www.youtube.com/watch?v=x", "transcripcion").unwrap();
+        assert_eq!((r.kind.as_str(), r.subs.as_str(), r.agent), ("transcript", "es,en", true));
+        let m = Manager::new();
+        let path = std::env::temp_dir().join(format!("dl-agent-{}.txt", std::process::id()));
+        std::fs::write(&path, "á".repeat(MAX_TEXT)).unwrap();
+        let job = |id: u64, agent: bool| {
+            let j = crate::job::Job::new(id, crate::job::Request { kind: "transcript".into(), agent, ..Default::default() });
+            j.info.lock().unwrap().path = Some(path.clone());
+            j.state.store(crate::job::DONE, std::sync::atomic::Ordering::SeqCst);
+            m.jobs.lock().unwrap().push(j);
+        };
+        job(901, true);
+        job(902, false);
+        let (code, body) = agent("/agent/text", br#"{"id":901}"#, &m);
+        let text = serde_json::from_str::<serde_json::Value>(&body).unwrap();
+        assert_eq!(code, 200);
+        assert!(text["texto"].as_str().unwrap().len() <= MAX_TEXT && text["recortado"] == true);
+        assert_eq!(agent("/agent/text", br#"{"id":902}"#, &m).0, 404);
+        let _ = std::fs::remove_file(path);
+    }
 
     #[test]
     fn abrir_vistas_solo_acepta_zip_o_hilo_con_enlaces_web() {
