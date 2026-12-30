@@ -12,7 +12,14 @@ Fuentes: auditoría técnica (S01 a S13, R01 a R08, C01 a C10) y de experiencia 
 | 4 | Interfaz menos densa y código dividido | U03, U13, U15, U20, contraste | Capturas |
 | 5 | Inglés | Pedido del autor | Prueba de textos sin traducir |
 
-Estado: hechos los puntos 1 a 5. R07 queda parcial (un hilo vigilado aún marca como visto antes de saber si bajó) y S11 también (falta carpeta temporal privada). Los mensajes de error del motor siguen solo en español.
+## Estado tras la 1.9.0
+
+| Situación | Hallazgos |
+|---|---|
+| Corregido | R01, R02, R03, R04, R05, R08, S01, S06, S10, S13, U01, U02, U10 |
+| Parcial | R06 (falta validar la huella antes de convertir un recorte), R07 (un hilo vigilado marca como visto antes de saber si bajó), S11 (falta carpeta temporal privada), U03 (la lista de reproducción sigue viniendo marcada), U15 (faltan filtros de pausadas y canceladas) |
+| Sin hacer | U09, U13, U20, contraste y foco de la sección 6 |
+| Idioma | Los mensajes de error del motor siguen solo en español |
 
 ## Siguiente entrega (no entra en la 1.9.0)
 
