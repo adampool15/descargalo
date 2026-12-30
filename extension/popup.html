@@ -43,6 +43,7 @@
   #offline { border-color: #92720f; }
   .scroll { max-height: 220px; overflow: auto; }
   .item input[type=checkbox] { flex: none; }
+  [aria-pressed="true"] { border-color: var(--accent); font-weight: 600; }
   .tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
   #msg { min-height: 16px; margin-top: 8px; font-weight: 600; }
   [hidden] { display: none !important; }
@@ -92,15 +93,10 @@
 <details id="pageTools">
 <summary>Guardar de esta página</summary>
 <h2>Contenido</h2>
-<div class="chips"><button id="text">Guardar texto</button><button id="scan">Ver imágenes</button><button id="files">Ver archivos</button><button id="playlist">Ver lista de reproducción</button></div>
+<div class="chips"><button id="text">Guardar texto</button><button id="scan" class="primary">Analizar página</button><button id="playlist">Ver lista de reproducción</button></div>
 <h2>Guardar la página</h2>
 <div class="chips" id="captures"><button data-capture="visible">Capturar lo visible</button><button data-capture="full">Capturar página completa</button><button id="mhtml">Página web (.mhtml)</button><button id="pdf" title="Abre el diálogo de impresión: elige Guardar como PDF">Imprimir a PDF</button></div>
 </details>
-
-<div id="filesBox" hidden>
-  <h2>Archivos <span><button id="filesSome">Descargar marcados</button> <button id="filesAll">Descargar todos</button></span></h2>
-  <div id="fileList" class="scroll"></div>
-</div>
 
 <div id="listBox" hidden>
   <h2 id="listTitle">Lista</h2>
@@ -114,9 +110,13 @@
   </div>
   <div id="list" class="scroll"></div>
 </div>
-<div id="imagesBox" hidden>
-  <h2>Imágenes <span><button id="some">Descargar marcadas</button> <button id="all">Descargar todas</button></span></h2>
-  <div id="images" class="scroll"></div>
+<div id="foundBox" hidden>
+  <h2>Encontrado <span><button id="some">Descargar marcados</button> <button id="all">Descargar todos</button></span></h2>
+  <div class="tools" id="filters">
+    <button data-kind="" aria-pressed="true">Todo</button><button data-kind="image">Imágenes</button><button data-kind="audio">Audio</button>
+    <button data-kind="video">Videos</button><button data-kind="document">Documentos</button><button data-kind="text">Texto</button>
+  </div>
+  <div id="found" class="scroll"></div>
 </div>
 <div id="mediaBox" hidden>
   <h2>Medios detectados <span><button id="mediaSome">Descargar marcados</button> <button id="mediaAll">Descargar todos</button></span></h2>

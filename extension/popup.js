@@ -57,34 +57,31 @@ async function batch(jobs) {
 const jobsIn = (id, onlyChecked) => [...$(id).children].filter((d) => !onlyChecked || d.firstChild.checked).map((d) => d.job);
 
 // Estas tres funciones se ejecutan dentro de la página.
-function findFiles() {
-  const wanted = /\.(pdf|docx?|xlsx?|pptx?|od[tsp]|csv|txt|json|xml|epub|zip|rar|7z|gz|apk|exe|msi|dmg|iso)$/i;
-  const out = new Set();
-  for (const e of document.querySelectorAll("a[href], embed[src], object[data], iframe[src]")) {
-    try {
-      const url = new URL(e.getAttribute("href") || e.getAttribute("src") || e.getAttribute("data"), location.href);
-      if (/^https?:$/.test(url.protocol) && wanted.test(url.pathname)) out.add(url.href);
-    } catch {}
-  }
-  return [...out].slice(0, 300);
-}
-
-function findImages() {
+function findResources() {
   const out = new Map();
-  const add = (u, w, h) => {
+  const types = {
+    image: /\.(jpe?g|png|gif|webp|avif|svg|bmp)$/i,
+    audio: /\.(mp3|m4a|aac|ogg|opus|wav|flac)$/i,
+    video: /\.(mp4|webm|mkv|mov|avi|m4v)$/i,
+    document: /\.(pdf|docx?|xlsx?|pptx?|od[tsp]|csv|txt|json|xml|epub|zip|rar|7z|gz|apk|exe|msi|dmg|iso)$/i,
+  };
+  const add = (u, kind, w = 0, h = 0) => {
     try {
-      const url = new URL(u, location.href).href;
-      if (/^https?:/.test(url) && !out.has(url)) out.set(url, { url, w, h });
+      const url = new URL(u, location.href);
+      const found = kind || Object.keys(types).find((k) => types[k].test(url.pathname));
+      if (u && found && /^https?:$/.test(url.protocol) && !out.has(url.href)) out.set(url.href, { url: url.href, kind: found, w, h });
     } catch {}
   };
-  for (const i of document.images) if (i.naturalWidth >= 100 && i.naturalHeight >= 100) add(i.currentSrc || i.src, i.naturalWidth, i.naturalHeight);
-  for (const m of document.querySelectorAll('meta[property="og:image"]')) add(m.content, 0, 0);
-  for (const v of document.querySelectorAll("video[poster]")) add(v.poster, 0, 0);
-  for (const e of document.querySelectorAll('[style*="background"]')) {
-    const m = /url\(["']?([^"')]+)/.exec(e.style.backgroundImage);
-    if (m) add(m[1], 0, 0);
+  for (const i of document.images) if (i.naturalWidth >= 100 && i.naturalHeight >= 100) add(i.currentSrc || i.src, "image", i.naturalWidth, i.naturalHeight);
+  for (const m of document.querySelectorAll('meta[property="og:image"]')) add(m.content, "image");
+  for (const v of document.querySelectorAll("video[poster]")) add(v.poster, "image");
+  for (const e of document.querySelectorAll('[style*="background"]')) add(/url\(["']?([^"')]+)/.exec(e.style.backgroundImage)?.[1], "image");
+  for (const e of document.querySelectorAll("video, video source")) add(e.currentSrc || e.getAttribute("src"), "video");
+  for (const e of document.querySelectorAll("audio, audio source")) add(e.currentSrc || e.getAttribute("src"), "audio");
+  for (const e of document.querySelectorAll("a[href], embed[src], object[data], iframe[src]")) {
+    add(e.getAttribute("href") || e.getAttribute("src") || e.getAttribute("data"));
   }
-  return [...out.values()].slice(0, 300);
+  return [...out.values()].slice(0, 500);
 }
 
 function pageText() {
@@ -274,12 +271,13 @@ async function showPlaylist() {
 /** Cada botón de descarga dice cuántos va a enviar. */
 function countSelection() {
   const setText = (node, text) => node.textContent !== text && (node.textContent = text);
-  for (const [list, some, all] of [["images", "some", "all"], ["media", "mediaSome", "mediaAll"], ["fileList", "filesSome", "filesAll"]]) {
-    const marked = $(list).querySelectorAll("input:checked").length;
-    const total = $(list).querySelectorAll("input").length;
+  for (const [list, some, all] of [["found", "some", "all"], ["media", "mediaSome", "mediaAll"]]) {
+    // Lo que un filtro esconde no cuenta.
+    const boxes = [...$(list).children].filter((d) => !d.hidden).map((d) => d.firstChild).filter((c) => c.type === "checkbox");
+    const marked = boxes.filter((c) => c.checked).length;
     setText($(some), t("Descargar marcados ({n})", { n: marked }));
     $(some).disabled = !marked;
-    setText($(all), t("Descargar todos ({n})", { n: total }));
+    setText($(all), t("Descargar todos ({n})", { n: boxes.length }));
   }
   setText($("listGo"), t("Descargar {n}", { n: $("list").querySelectorAll("input:checked").length }));
 }
@@ -342,23 +340,31 @@ async function init() {
   };
   $("scan").onclick = async () => {
     try {
-      const found = new Map((await inPage(findImages, true)).flat().map((i) => [i.url, i]));
-      $("images").replaceChildren(...[...found.values()].map((i) =>
-        row(`${i.w ? `${i.w}×${i.h} ` : ""}${safeName(i.url)}`, { kind: "direct", url: i.url, title: "" }, i.url)));
-      $("imagesBox").hidden = !found.size;
-      msg(t("Imágenes encontradas: {n}", { n: found.size }));
+      const found = new Map((await inPage(findResources, true)).flat().map((i) => [i.url, i]));
+      const rows = [...found.values()].map((i) => {
+        const d = row(`${i.w ? `${i.w}×${i.h} ` : ""}${safeName(i.url)}`, { kind: "direct", url: i.url, title: "" }, i.kind === "image" ? i.url : "");
+        d.dataset.kind = i.kind;
+        return d;
+      });
+      const [text] = await inPage(pageText);
+      if (text) {
+        const d = row(t("Texto de la página"), { kind: "text", url: tab.url, text });
+        d.dataset.kind = "text";
+        rows.push(d);
+      }
+      $("found").replaceChildren(...rows);
+      $("foundBox").hidden = !rows.length;
+      msg(t("Elementos encontrados: {n}", { n: rows.length }));
     } catch { msg(t("No puedo leer esta página")); }
   };
-  $("files").onclick = async () => {
-    try {
-      const found = [...new Set((await inPage(findFiles, true)).flat())];
-      $("fileList").replaceChildren(...found.map((url) => row(safeName(url), { kind: "direct", url, title: "" })));
-      $("filesBox").hidden = !found.length;
-      msg(t("Archivos encontrados: {n}", { n: found.length }));
-    } catch { msg(t("No puedo leer esta página")); }
-  };
-  $("filesSome").onclick = () => batch(jobsIn("fileList", true));
-  $("filesAll").onclick = () => batch(jobsIn("fileList", false));
+  for (const filter of $("filters").children) {
+    filter.onclick = () => {
+      for (const b of $("filters").children) b.setAttribute("aria-pressed", String(b === filter));
+      for (const d of $("found").children) d.hidden = !!filter.dataset.kind && d.dataset.kind !== filter.dataset.kind;
+    };
+  }
+  // Solo se envía lo que está a la vista con el filtro elegido.
+  const shown = (onlyChecked) => [...$("found").children].filter((d) => !d.hidden && (!onlyChecked || d.firstChild.checked)).map((d) => d.job);
   for (const button of $("captures").querySelectorAll("[data-capture]")) {
     button.onclick = async () => {
       msg(button.dataset.capture === "full" ? "Capturando... no cambies de pestaña" : t("Guardando..."));
@@ -382,8 +388,8 @@ async function init() {
       window.close();
     } catch { msg(t("No puedo imprimir esta página")); }
   };
-  $("some").onclick = () => batch(jobsIn("images", true));
-  $("all").onclick = () => batch(jobsIn("images", false));
+  $("some").onclick = () => batch(shown(true));
+  $("all").onclick = () => batch(shown(false));
   $("playlist").onclick = showPlaylist;
   $("linksGo").onclick = () => {
     const [kind, quality] = $("linksFormat").value.split(":");
