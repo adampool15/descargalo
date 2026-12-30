@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<title>Descárgalo</title>
+<style>
+  :root { color-scheme: dark; }
+  :root[data-theme="light"] { color-scheme: light; }
+  body { font: 14px "Segoe UI", system-ui, sans-serif; margin: 20px; line-height: 1.5; }
+  button { font: inherit; padding: 8px 14px; min-height: 36px; cursor: pointer; }
+  label { display: block; margin: 12px 0; }
+</style>
+<h3>Grabar pantalla o ventana</h3>
+<p>Elige la pantalla completa o la ventana de un programa. No cierres esta ventana mientras grabas.</p>
+<label><input type="checkbox" id="private"> Guardar en privado</label>
+<button id="go">Elegir y grabar</button>
+<p id="msg" role="status"></p>
+<script src="i18n.js"></script>
+<script src="recorder.js"></script>
+<script src="record.js"></script>

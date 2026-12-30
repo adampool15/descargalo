@@ -419,3 +419,5 @@ async function recordButton() {
   };
 }
 dlReady.then(recordButton);
+// Se abre aparte: el menú de la extensión se cierra al elegir la pantalla.
+$("recordScreen").onclick = () => chrome.windows.create({ url: "record.html", type: "popup", width: 440, height: 340 });
