@@ -10,7 +10,7 @@ function preview() {
   demo.hidden = !state.button;
   demo.className = `${state.buttonStyle} ${state.buttonSize}`;
   demo.style.setProperty("--accent", state.buttonColor);
-  demo.textContent = state.buttonStyle === "icon" || state.buttonSize === "mini" ? "⤓" : state.buttonClick === "menu" ? "Descargar ▾" : "Descargar";
+  demo.textContent = state.buttonStyle === "icon" || state.buttonSize === "mini" ? "⤓" : state.buttonClick === "menu" ? "Descargar ▾" : t("Descargar");
   const [v, h] = state.buttonPosition;
   Object.assign(demo.style, { top: "auto", bottom: "auto", left: "auto", right: "auto", transform: "" });
   if (h === "l") demo.style.left = "10px";
@@ -28,18 +28,18 @@ function sites() {
     name.textContent = host;
     const remove = document.createElement("button");
     remove.type = "button";
-    remove.textContent = "Volver a mostrar";
+    remove.textContent = t("Volver a mostrar");
     remove.onclick = () => save("blockedSites", state.blockedSites.filter((h) => h !== host));
     row.append(name, remove);
     return row;
   }));
-  if (!state.blockedSites.length) $("sites").textContent = "Aparece en todos los sitios.";
+  if (!state.blockedSites.length) $("sites").textContent = t("Aparece en todos los sitios.");
 }
 
 async function save(key, value) {
   state[key] = value;
   await chrome.storage.local.set({ [key]: value });
-  $("saved").textContent = "Guardado. Se aplica al momento en las pestañas abiertas.";
+  $("saved").textContent = t("Guardado. Se aplica al momento en las pestañas abiertas.");
   preview();
   sites();
 }
@@ -65,9 +65,9 @@ async function init() {
     const row = document.createElement("div");
     row.className = "site";
     const name = document.createElement("span");
-    name.textContent = c.description;
+    name.textContent = t(c.description);
     const key = document.createElement("kbd");
-    key.textContent = c.shortcut || "sin asignar";
+    key.textContent = c.shortcut || t("sin asignar");
     row.append(name, key);
     return row;
   }));
@@ -84,4 +84,10 @@ async function init() {
   preview();
   sites();
 }
-init();
+dlReady.then(() => (translatePage(document), init()));
+$("language").onchange = async () => {
+  const language = $("language").value;
+  await (language ? chrome.storage.local.set({ language }) : chrome.storage.local.remove("language"));
+  location.reload();
+};
+chrome.storage.local.get("language").then(({ language }) => ($("language").value = language || ""));

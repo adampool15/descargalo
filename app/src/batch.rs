@@ -50,19 +50,23 @@ fn expand(url: &str, out: &mut Vec<String>) {
 /// Acepta texto pegado o el contenido de un .txt. Ignora lo que no sea un enlace.
 pub fn parse(text: &str) -> Vec<Item> {
     let mut items: Vec<Item> = Vec::new();
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = std::collections::HashMap::new();
+    let mut previous = None;
     for token in text.split_whitespace() {
         if token.starts_with("http://") || token.starts_with("https://") {
             let mut urls = Vec::new();
             expand(token, &mut urls);
             for url in urls {
-                if items.len() < MAX && seen.insert(url.clone()) {
+                previous = seen.get(&url).copied();
+                if previous.is_none() && items.len() < MAX {
+                    previous = Some(items.len());
+                    seen.insert(url.clone(), items.len());
                     items.push(Item { url, sha256: String::new() });
                 }
             }
         } else if is_sha256(token) {
             // La huella acompaña al enlace que tiene justo antes.
-            if let Some(last) = items.last_mut() {
+            if let Some(last) = previous.and_then(|i| items.get_mut(i)) {
                 last.sha256 = token.to_ascii_lowercase();
             }
         }
@@ -80,6 +84,8 @@ mod tests {
         assert_eq!(urls, ["https://a.pe/f08.jpg", "https://a.pe/f09.jpg", "https://a.pe/f10.jpg"]);
         let h = "A".repeat(64);
         assert_eq!(parse(&format!("https://a.pe/x.zip {h}"))[0].sha256, "a".repeat(64));
+        let repeated = parse(&format!("https://a.pe/a https://a.pe/b https://a.pe/a {h}"));
+        assert_eq!((repeated[0].sha256.len(), repeated[1].sha256.len()), (64, 0));
         assert_eq!(parse("http://[::1]/a")[0].url, "http://[::1]/a");
         assert_eq!(parse("https://a.pe/[1-999999].png").len(), MAX);
     }

@@ -61,6 +61,12 @@
   </div>
   <div id="direct" class="opts" hidden><button class="primary" id="directBtn">Descargar video</button></div>
   <div id="full">
+    <h2>Video</h2>
+    <div class="chips" id="qualities"></div>
+    <h2>Solo audio</h2>
+    <div class="chips"><button id="mp3">MP3</button><button id="audio">Audio original</button></div>
+    <details>
+    <summary>Subtítulos y recorte</summary>
     <div class="opts">
       <label><input type="checkbox" id="subs"> Subtítulos</label>
       <input id="languages" aria-label="Idiomas de los subtítulos" title="Idiomas separados por comas">
@@ -68,10 +74,7 @@
       <input id="start" placeholder="0:00" aria-label="Recortar desde">
       <input id="end" placeholder="final" aria-label="Recortar hasta">
     </div>
-    <h2>Video</h2>
-    <div class="chips" id="qualities"></div>
-    <h2>Solo audio</h2>
-    <div class="chips"><button id="mp3">MP3</button><button id="audio">Audio original</button></div>
+    </details>
   </div>
 </div>
 <div id="msg" role="status"></div>
@@ -81,19 +84,23 @@
   <div id="jobs" class="scroll"></div>
 </div>
 
-<h2>De esta página</h2>
+<details id="pageTools">
+<summary>Guardar de esta página</summary>
+<h2>Contenido</h2>
 <div class="chips"><button id="text">Guardar texto</button><button id="scan">Ver imágenes</button><button id="files">Ver archivos</button><button id="playlist">Ver lista de reproducción</button></div>
 <h2>Guardar la página</h2>
 <div class="chips" id="captures"><button data-capture="visible">Capturar lo visible</button><button data-capture="full">Capturar página completa</button><button id="mhtml">Página web (.mhtml)</button><button id="pdf" title="Abre el diálogo de impresión: elige Guardar como PDF">Imprimir a PDF</button></div>
+</details>
+
 <div id="filesBox" hidden>
-  <h2>Archivos <span><button id="filesSome">Descargar marcados</button> <button id="filesAll">Todos</button></span></h2>
+  <h2>Archivos <span><button id="filesSome">Descargar marcados</button> <button id="filesAll">Descargar todos</button></span></h2>
   <div id="fileList" class="scroll"></div>
 </div>
 
 <div id="listBox" hidden>
   <h2 id="listTitle">Lista</h2>
   <div class="tools">
-    <button id="listAll">Marcar todo</button><button id="listNone">Ninguno</button>
+    <button id="listAll">Seleccionar todos</button><button id="listNone">Quitar selección</button>
     <select id="listFormat" aria-label="Formato de la lista">
       <option value="video:">Mejor calidad</option><option value="video:1080">1080p</option><option value="video:720">720p</option>
       <option value="video:480">480p</option><option value="audio:mp3">MP3</option>
@@ -103,11 +110,11 @@
   <div id="list" class="scroll"></div>
 </div>
 <div id="imagesBox" hidden>
-  <h2>Imágenes <span><button id="some">Descargar marcadas</button> <button id="all">Todas</button></span></h2>
+  <h2>Imágenes <span><button id="some">Descargar marcadas</button> <button id="all">Descargar todas</button></span></h2>
   <div id="images" class="scroll"></div>
 </div>
 <div id="mediaBox" hidden>
-  <h2>Medios detectados <span><button id="mediaSome">Descargar marcados</button> <button id="mediaAll">Todos</button></span></h2>
+  <h2>Medios detectados <span><button id="mediaSome">Descargar marcados</button> <button id="mediaAll">Descargar todos</button></span></h2>
   <div id="media" class="scroll"></div>
 </div>
 
@@ -123,14 +130,13 @@
   </div>
 </details>
 <details>
-  <summary>Opciones</summary>
+  <summary>Ajustes</summary>
   <label><input type="checkbox" id="cookies"> Usar mi sesión (cookies) al descargar</label>
   <label><input type="checkbox" id="youtubeCookies"> Usar mi sesión también en YouTube</label>
   <label><input type="checkbox" id="capture"> Capturar las descargas del navegador</label>
+  <label><input type="checkbox" id="button"> Botón sobre los videos</label>
+  <label id="siteRow"><input type="checkbox" id="siteButton"> Mostrarlo en <span id="siteName">este sitio</span></label>
+  <div class="tools"><button id="openOptions">Diseño, posición y más opciones</button></div>
 </details>
-<div class="card">
-  <label style="margin:0 0 8px"><input type="checkbox" id="button"> Botón sobre los videos</label>
-  <label style="margin:0 0 8px" id="siteRow"><input type="checkbox" id="siteButton"> Mostrarlo en <span id="siteName">este sitio</span></label>
-  <div class="tools" style="margin:0"><button id="openOptions">Diseño, posición y más opciones</button></div>
-</div>
+<script src="i18n.js"></script>
 <script src="popup.js"></script>

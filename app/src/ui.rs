@@ -66,6 +66,8 @@ struct App {
     after: usize,
     /// Hubo descargas en marcha desde que se eligió la acción.
     armed: bool,
+    /// Descargas que deben terminar bien antes de la acción final.
+    watched: std::collections::HashSet<u64>,
     countdown: Option<Instant>,
     relink: Option<(u64, String)>,
     finished: usize,
@@ -223,6 +225,7 @@ pub fn run(manager: Arc<Manager>, minimized: bool) -> eframe::Result<()> {
                 program: String::new(),
                 after: 0,
                 armed: false,
+                watched: Default::default(),
                 countdown: None,
                 relink: None,
                 finished: 0,
@@ -513,9 +516,26 @@ impl App {
         if self.after == 0 {
             self.armed = false;
             self.countdown = None;
+            self.watched.clear();
             return;
         }
         self.armed |= running;
+        {
+            let jobs = self.manager.jobs.lock().unwrap();
+            self.watched.extend(jobs.iter().filter(|j| matches!(j.state(), RUNNING | QUEUED)).map(|j| j.id));
+            if self.armed && !busy {
+                let states: Vec<u8> = jobs.iter().filter(|j| self.watched.contains(&j.id)).map(|j| j.state()).collect();
+                if !crate::manager::all_done(&states) {
+                    // Algo quedó pausado, fallido o cancelado: no se apaga y se desarma.
+                    self.after = 0;
+                    self.armed = false;
+                    self.countdown = None;
+                    self.watched.clear();
+                    self.notice = "No se hará la acción final: hubo descargas pausadas, fallidas o canceladas".into();
+                    return;
+                }
+            }
+        }
         if self.armed && !busy && self.countdown.is_none() {
             self.countdown = Some(Instant::now() + Duration::from_secs(60));
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
@@ -990,9 +1010,8 @@ fn pick_folder() -> Option<std::path::PathBuf> {
     if !cfg!(windows) {
         return None;
     }
-    let script = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; \
-                  $d = New-Object System.Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }";
-    let out = hidden(Command::new("powershell").args(["-NoProfile", "-STA", "-Command", script])).output().ok()?;
+    let script = crate::util::dialog_script(true);
+    let out = hidden(Command::new("powershell").args(["-NoProfile", "-STA", "-Command", script.as_str()])).output().ok()?;
     let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (!s.is_empty()).then(|| s.into())
 }

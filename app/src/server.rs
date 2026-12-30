@@ -15,6 +15,15 @@ struct Batch {
     cookies: Vec<crate::job::Cookie>,
 }
 
+/// De las cookies de un lote, solo las que corresponden a ese elemento.
+fn own_cookies(all: &[crate::job::Cookie], item: &crate::job::Request) -> Vec<crate::job::Cookie> {
+    let Ok(url) = url::Url::parse(&item.url) else { return Vec::new() };
+    let referer = url::Url::parse(&item.referer).ok();
+    // Video y audio pasan por yt-dlp, que también visita la página de origen.
+    let page = (item.kind != "direct").then_some(referer).flatten();
+    all.iter().filter(|c| crate::http::cookie_applies(c, &url) || page.as_ref().is_some_and(|p| crate::http::cookie_applies(c, p))).cloned().collect()
+}
+
 pub fn bind() -> Option<Server> {
     Server::http(("127.0.0.1", PORT)).ok()
 }
@@ -94,13 +103,7 @@ fn agent(route: &str, data: &[u8], manager: &Arc<Manager>) -> (u16, String) {
             }
             _ => error(400, "envía entre 1 y 100 enlaces"),
         },
-        "/agent/status" => {
-            let mut status = manager.status();
-            if let Some(list) = status["jobs"].as_array_mut() {
-                list.retain(|j| j["id"].as_u64().is_some_and(mine));
-            }
-            (200, status.to_string())
-        }
+        "/agent/status" => (200, manager.status_where(|j| mine(j.id)).to_string()),
         "/agent/cancel" => match serde_json::from_slice::<serde_json::Value>(data).ok().and_then(|v| v["id"].as_u64()) {
             Some(id) if mine(id) => {
                 manager.cancel(id);
@@ -176,7 +179,11 @@ fn handle(mut req: Request, manager: &Arc<Manager>) {
         let _ = req.as_reader().take(8 << 20).read_to_end(&mut data);
         match req.url() {
             "/ping" => (200, format!(r#"{{"app":"descargalo","version":"{}"}}"#, env!("CARGO_PKG_VERSION"))),
-            "/status" => (200, manager.status().to_string()),
+            // Con un id se consulta esa descarga aunque ya no esté entre las recientes.
+            "/status" => match serde_json::from_slice::<serde_json::Value>(&data).ok().and_then(|v| v["id"].as_u64()) {
+                Some(id) => (200, manager.status_where(|j| j.id == id).to_string()),
+                None => (200, manager.status().to_string()),
+            },
             "/cancel" => match serde_json::from_slice::<serde_json::Value>(&data).ok().and_then(|v| v["id"].as_u64()) {
                 Some(id) => {
                     manager.cancel(id);
@@ -205,7 +212,7 @@ fn handle(mut req: Request, manager: &Arc<Manager>) {
                     for mut item in batch.items {
                         // La sesión se envía una sola vez para todo el grupo.
                         if item.cookies.is_empty() {
-                            item.cookies = batch.cookies.clone();
+                            item.cookies = own_cookies(&batch.cookies, &item);
                         }
                         item.agent = false;
                         match manager.add(item) {

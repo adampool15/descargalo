@@ -1,4 +1,4 @@
-importScripts("capture.js");
+importScripts("i18n.js", "capture.js");
 
 const APP = "http://127.0.0.1:47800";
 const DEFAULTS = { cookies: true, youtubeCookies: false, capture: false, button: true, languages: "es,en", buttonClick: "menu" };
@@ -66,7 +66,7 @@ async function send(job) {
 }
 
 async function sendBatch(jobs) {
-  if (!jobs.length) return { ok: false, error: "No hay nada seleccionado" };
+  if (!jobs.length) return { ok: false, error: t("No hay nada seleccionado") };
   try {
     // La sesión se reúne una sola vez para todo el grupo.
     const s = await settings();
@@ -88,7 +88,7 @@ async function sendBatch(jobs) {
 }
 
 // ---------- Modo sin aplicación: descargas del propio navegador ----------
-const NEEDS_APP = "Para esto abre la aplicación Descárgalo (streaming, YouTube, MP3, recortes y listas).";
+const NEEDS_APP = t("Para esto abre la aplicación Descárgalo (streaming, YouTube, MP3, recortes y listas).");
 const safe = (name) => name.replace(/[<>:"\/\\|?*~\x00-\x1f]/g, "_").replace(/^[. ]+|[. ]+$/g, "").slice(0, 150) || "descarga";
 
 async function standalone(job) {
@@ -116,7 +116,7 @@ async function standalone(job) {
     await chrome.downloads.download(options);
     return { ok: true, browser: true };
   } catch (e) {
-    return { ok: false, error: "El navegador no pudo descargarlo: " + e.message };
+    return { ok: false, error: t("El navegador no pudo descargarlo: ") + e.message };
   }
 }
 
@@ -125,7 +125,7 @@ async function browserDownloads() {
   return items.filter((d) => d.byExtensionId === chrome.runtime.id).map((d) => ({
     id: "b" + d.id,
     name: d.filename.split(/[\\/]/).pop() || "descarga",
-    label: "Navegador",
+    label: t("Navegador"),
     state: d.state === "complete" ? "done" : d.state === "interrupted" ? "failed" : d.paused ? "paused" : "running",
     done: d.bytesReceived,
     total: Math.max(d.totalBytes, 0),
@@ -260,7 +260,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         return { ok: true };
       }
       if (msg.type === "job") {
-        const data = await app("/status").catch(() => ({ jobs: [] }));
+        const data = await app("/status", { id: msg.id }).catch(() => ({ jobs: [] }));
         return data.jobs.find((j) => j.id === msg.id) || null;
       }
       return { ok: false };
@@ -300,29 +300,35 @@ chrome.commands.onCommand.addListener(async (command) => {
   if (command === "toggle-button") {
     const { button } = await settings();
     await chrome.storage.local.set({ button: !button });
-    return notify(button ? "Botón sobre los videos desactivado." : "Botón sobre los videos activado.");
+    return notify(button ? "Botón sobre los videos desactivado." : t("Botón sobre los videos activado."));
   }
   if (command !== "download-video" && command !== "download-mp3") return;
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!tab || !isHttp(tab.url)) return notify("En esta pestaña no hay nada que descargar.");
+  if (!tab || !isHttp(tab.url)) return notify(t("En esta pestaña no hay nada que descargar."));
   const { direct, ...job } = await fromVideo({ page: tab.url }, { tab, url: tab.url, frameId: 0 });
   const s = await settings();
   // Si el botón está configurado para descargar directo, el atajo usa la misma calidad.
   const quality = s.buttonClick.startsWith("video:") ? s.buttonClick.slice(6) : "";
   const result = await send(command === "download-mp3" ? { ...job, kind: "audio", quality: "mp3" } : { ...job, kind: "video", quality });
-  if (result.ok) notify("Descarga iniciada: " + (job.title || tab.url));
+  if (result.ok) notify(t("Descarga iniciada: ") + (job.title || tab.url));
 });
 
 // ---------- Menú del clic derecho ----------
-chrome.runtime.onInstalled.addListener(() => {
+function buildMenus() {
   chrome.contextMenus.removeAll(() => {
     const add = (id, title, contexts) => chrome.contextMenus.create({ id, title, contexts });
-    add("link", "Descargar enlace con Descárgalo", ["link"]);
-    add("media", "Descargar con Descárgalo", ["image", "video", "audio"]);
-    add("page", "Descargar video de esta página con Descárgalo", ["page"]);
-    chrome.contextMenus.create({ id: "zip", title: "Ver contenido del ZIP con Descárgalo", contexts: ["link"], targetUrlPatterns: ["*://*/*.zip", "*://*/*.zip?*", "*://*/*.ZIP"] });
-    add("watch", "Vigilar este hilo con Descárgalo", ["page"]);
+    add("link", t("Descargar enlace con Descárgalo"), ["link"]);
+    add("media", t("Descargar con Descárgalo"), ["image", "video", "audio"]);
+    add("page", t("Descargar video de esta página con Descárgalo"), ["page"]);
+    chrome.contextMenus.create({ id: "zip", title: t("Ver contenido del ZIP con Descárgalo"), contexts: ["link"], targetUrlPatterns: ["*://*/*.zip", "*://*/*.zip?*", "*://*/*.ZIP"] });
+    add("watch", t("Vigilar este hilo con Descárgalo"), ["page"]);
   });
+}
+chrome.runtime.onInstalled.addListener(() => dlReady.then(buildMenus));
+chrome.storage.onChanged.addListener((changes) => {
+  if (!changes.language) return;
+  dlLanguage = changes.language.newValue || (navigator.language.startsWith("es") ? "es" : "en");
+  buildMenus();
 });
 
 /** Abre una ventana de la aplicación con los datos ya puestos. */
@@ -347,7 +353,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     if (info.mediaType === "video" || info.mediaType === "audio") {
       return send({ kind: "video", url: referer, referer, title });
     }
-    return notify("Ese elemento no tiene una dirección descargable.");
+    return notify(t("Ese elemento no tiene una dirección descargable."));
   }
   const page = info.menuItemId === "page";
   // Para imágenes y enlaces se conserva el nombre original del archivo.
@@ -376,14 +382,19 @@ chrome.downloads.onCreated.addListener(async (item) => {
   }
 });
 
+/** ¿Ya se puede soltar la descarga del navegador? null: todavía no se sabe. En cola o pausada no basta. */
+function takenOver(job) {
+  if (job && (job.state === "done" || (job.state === "running" && job.done > 0))) return true;
+  if (!job || job.state !== "running") return false;
+  return null;
+}
+
 /** Espera hasta 10 s a que lleguen datos; los enlaces de un solo uso o por formulario fallan aquí. */
 async function started(id) {
   for (let i = 0; i < 20; i++) {
-    const job = (await app("/status").catch(() => ({ jobs: [] }))).jobs.find((j) => j.id === id);
-    if (job && (job.state === "done" || (job.state === "running" && job.done > 0))) return true;
-    if (!job || job.state === "failed" || job.state === "cancelled") return false;
-    // En cola o pausada: la aplicación ya la tiene y la descargará después.
-    if (job.state === "queued" || job.state === "paused") return true;
+    const job = (await app("/status", { id }).catch(() => ({ jobs: [] }))).jobs.find((j) => j.id === id);
+    const taken = takenOver(job);
+    if (taken !== null) return taken;
     await new Promise((r) => setTimeout(r, 500));
   }
   return false;

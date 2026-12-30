@@ -5,7 +5,7 @@ let tab;
 
 async function send(job) {
   const r = await bg({ type: "send", job: { title: tab.title || "", referer: tab.url, ...job } });
-  msg(!r.ok ? r.error : r.browser ? "En las descargas del navegador" : "Enviado a Descárgalo");
+  msg(!r.ok ? r.error : r.browser ? "En las descargas del navegador" : t("Enviado a Descárgalo"));
   if (r.ok) refresh();
   return r.ok;
 }
@@ -15,7 +15,7 @@ function row(text, job, thumb) {
   d.className = "item";
   const check = document.createElement("input");
   check.type = "checkbox";
-  check.setAttribute("aria-label", "Marcar " + text);
+  check.setAttribute("aria-label", t("Marcar {name}", { name: text }));
   d.job = job;
   d.append(check);
   if (thumb) {
@@ -28,7 +28,7 @@ function row(text, job, thumb) {
   s.textContent = text;
   s.title = text;
   const b = document.createElement("button");
-  b.textContent = "Descargar";
+  b.textContent = t("Descargar");
   b.onclick = () => send(job);
   d.append(s, b);
   return d;
@@ -49,7 +49,7 @@ function expandRange(url, out) {
 
 async function batch(jobs) {
   const r = await bg({ type: "batch", jobs: jobs.map((j) => ({ title: tab.title || "", referer: tab.url, ...j })) });
-  msg(!r.ok ? r.error : `Enviadas: ${r.count}${r.failed ? `. No se pudieron: ${r.failed}` : ""}`);
+  msg(!r.ok ? r.error : t("Enviadas: {n}", { n: r.count }) + (r.failed ? `. ${t("con error: {n}", { n: r.failed })}` : ""));
   refresh();
 }
 
@@ -114,7 +114,7 @@ const inPage = async (func, allFrames = false) =>
 
 const size = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(1) + " GB" : (b / 1048576).toFixed(1) + " MB");
 const time = (s) => new Date(s * 1000).toISOString().slice(s >= 3600 ? 11 : 14, 19);
-const STATES = { queued: "En cola", running: "Descargando", paused: "Pausado", done: "Completado", failed: "Error", cancelled: "Cancelado" };
+const STATES = { queued: t("En cola"), running: t("Descargando"), paused: t("Pausado"), done: t("Completado"), failed: "Error", cancelled: t("Cancelado") };
 let showAll = false;
 let appOn = false;
 
@@ -131,7 +131,7 @@ async function refresh() {
   setConnected(!data.offline);
   $("jobsBox").hidden = !jobs.length;
   $("more").hidden = jobs.length <= 4;
-  $("more").textContent = showAll ? "Ver menos" : `Ver todo (${jobs.length})`;
+  $("more").textContent = showAll ? "Ver menos" : t("Ver todo ({n})", { n: jobs.length });
   const scroll = $("jobs").scrollTop;
   $("jobs").replaceChildren(...jobs.slice(0, showAll ? 100 : 4).map((j) => {
     const row = el("div", `item ${j.state}`);
@@ -150,7 +150,7 @@ async function refresh() {
     body.append(name, bar, el("div", "muted", details.filter(Boolean).join(" · ")));
     row.append(body);
     if (j.state === "running" || j.state === "queued") {
-      const cancel = el("button", "", "Cancelar");
+      const cancel = el("button", "", t("Cancelar"));
       cancel.onclick = async () => { await bg({ type: "cancel", id: j.id }); refresh(); };
       row.append(cancel);
     }
@@ -161,7 +161,7 @@ async function refresh() {
 
 function setConnected(on) {
   appOn = on;
-  $("status").textContent = on ? "Conectado" : "Sin aplicación";
+  $("status").textContent = on ? "Conectado" : t("Sin aplicación");
   $("status").className = on ? "on" : "off";
   $("offline").hidden = on;
   $("full").hidden = !on;
@@ -189,7 +189,7 @@ const extras = () => ({
 });
 
 function qualityButtons(info, page) {
-  const options = [["Mejor calidad", "", 0]];
+  const options = [[t("Mejor calidad"), "", 0]];
   if (info?.ok && info.qualities.length) options.push(...info.qualities.map((q) => [`${q.height}p`, String(q.height), q.size]));
   else options.push(["1080p", "1080"], ["720p", "720"], ["480p", "480"]);
   $("qualities").replaceChildren(...options.map(([text, quality, bytes], i) => {
@@ -228,16 +228,16 @@ async function videoCard(manifest) {
     show(info.title || title, thumbnail, [info.uploader, info.duration ? time(info.duration) : "", host]);
     qualityButtons(info, page);
   } else {
-    show(title, thumbnail, [host, seen.hasVideo || manifest ? "calidades no disponibles" : "no encontré un video aquí"]);
+    show(title, thumbnail, [host, seen.hasVideo || manifest ? "calidades no disponibles" : t("no encontré un video aquí")]);
   }
 }
 
 async function showPlaylist() {
-  msg("Leyendo la lista...");
+  msg(t("Leyendo la lista..."));
   const r = await bg({ type: "playlist", url: tab.url });
   if (!r.ok) return msg(r.error);
   msg("");
-  $("listTitle").textContent = `${r.title || "Lista"} (${r.entries.length})`;
+  $("listTitle").textContent = `${r.title || t("Lista")} (${r.entries.length})`;
   $("list").replaceChildren(...r.entries.map((e, i) => {
     const label = el("label", "item");
     const check = el("input");
@@ -246,20 +246,35 @@ async function showPlaylist() {
     const text = el("span", "name", `${i + 1}. ${e.title || e.url}`);
     text.title = e.title || e.url;
     label.append(check, text, el("span", "muted", e.duration ? time(e.duration) : ""));
-    label.job = { url: e.url, referer: tab.url, title: e.title || "", folder: r.title || "Lista", number: i + 1 };
+    label.job = { url: e.url, referer: tab.url, title: e.title || "", folder: r.title || t("Lista"), number: i + 1 };
     return label;
   }));
   $("listBox").hidden = false;
   const mark = (on) => { for (const c of $("list").querySelectorAll("input")) c.checked = on; };
-  $("listAll").onclick = () => mark(true);
-  $("listNone").onclick = () => mark(false);
+  $("listAll").onclick = () => (mark(true), countSelection());
+  $("listNone").onclick = () => (mark(false), countSelection());
   $("listGo").onclick = () => {
     const [kind, quality] = $("listFormat").value.split(":");
     batch(jobsIn("list", true).map((j) => ({ ...j, kind, quality, subs: extras().subs })));
   };
 }
 
+/** Cada botón de descarga dice cuántos va a enviar. */
+function countSelection() {
+  const setText = (node, text) => node.textContent !== text && (node.textContent = text);
+  for (const [list, some, all] of [["images", "some", "all"], ["media", "mediaSome", "mediaAll"], ["fileList", "filesSome", "filesAll"]]) {
+    const marked = $(list).querySelectorAll("input:checked").length;
+    const total = $(list).querySelectorAll("input").length;
+    setText($(some), t("Descargar marcados ({n})", { n: marked }));
+    $(some).disabled = !marked;
+    setText($(all), t("Descargar todos ({n})", { n: total }));
+  }
+  setText($("listGo"), t("Descargar {n}", { n: $("list").querySelectorAll("input:checked").length }));
+}
+
 async function init() {
+  document.addEventListener("change", countSelection);
+  new MutationObserver(countSelection).observe(document.querySelector("body"), { childList: true, subtree: true });
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const s = { cookies: true, youtubeCookies: false, capture: false, button: true, languages: "es,en", subs: false };
   Object.assign(s, await chrome.storage.local.get(s));
@@ -304,7 +319,7 @@ async function init() {
     try {
       const [text] = await inPage(pageText);
       send({ kind: "text", url: tab.url, text });
-    } catch { msg("No puedo leer esta página"); }
+    } catch { msg(t("No puedo leer esta página")); }
   };
   $("scan").onclick = async () => {
     try {
@@ -312,22 +327,22 @@ async function init() {
       $("images").replaceChildren(...[...found.values()].map((i) =>
         row(`${i.w ? `${i.w}×${i.h} ` : ""}${safeName(i.url)}`, { kind: "direct", url: i.url, title: "" }, i.url)));
       $("imagesBox").hidden = !found.size;
-      msg(`Imágenes encontradas: ${found.size}`);
-    } catch { msg("No puedo leer esta página"); }
+      msg(t("Imágenes encontradas: {n}", { n: found.size }));
+    } catch { msg(t("No puedo leer esta página")); }
   };
   $("files").onclick = async () => {
     try {
       const found = [...new Set((await inPage(findFiles, true)).flat())];
       $("fileList").replaceChildren(...found.map((url) => row(safeName(url), { kind: "direct", url, title: "" })));
       $("filesBox").hidden = !found.length;
-      msg(`Archivos encontrados: ${found.length}`);
-    } catch { msg("No puedo leer esta página"); }
+      msg(t("Archivos encontrados: {n}", { n: found.length }));
+    } catch { msg(t("No puedo leer esta página")); }
   };
   $("filesSome").onclick = () => batch(jobsIn("fileList", true));
   $("filesAll").onclick = () => batch(jobsIn("fileList", false));
   for (const button of $("captures").querySelectorAll("[data-capture]")) {
     button.onclick = async () => {
-      msg(button.dataset.capture === "full" ? "Capturando... no cambies de pestaña" : "Guardando...");
+      msg(button.dataset.capture === "full" ? "Capturando... no cambies de pestaña" : t("Guardando..."));
       const r = await bg({ type: "capture", mode: button.dataset.capture, tabId: tab.id });
       msg(r.ok ? r.message : r.error);
     };
@@ -339,14 +354,14 @@ async function init() {
       const url = URL.createObjectURL(new Blob([await blob.arrayBuffer()], { type: "multipart/related" }));
       const name = (tab.title || "pagina").replace(/[<>:"\/\\|?*~\x00-\x1f]/g, "_").replace(/^[. ]+|[. ]+$/g, "").slice(0, 120) || "pagina";
       await chrome.downloads.download({ url, filename: `Descargalo/${name}.mhtml`, conflictAction: "uniquify", saveAs: false });
-      msg("Página guardada");
-    } catch { msg("No puedo guardar esta página"); }
+      msg(t("Página guardada"));
+    } catch { msg(t("No puedo guardar esta página")); }
   };
   $("pdf").onclick = async () => {
     try {
       await inPage(() => setTimeout(() => print(), 100));
       window.close();
-    } catch { msg("No puedo imprimir esta página"); }
+    } catch { msg(t("No puedo imprimir esta página")); }
   };
   $("some").onclick = () => batch(jobsIn("images", true));
   $("all").onclick = () => batch(jobsIn("images", false));
@@ -364,4 +379,4 @@ async function init() {
   setInterval(refresh, 1000);
   if (/^https?:/.test(tab.url)) videoCard(items.find((i) => i.type === "HLS" || i.type === "DASH"));
 }
-init();
+dlReady.then(() => (translatePage(document), init()));

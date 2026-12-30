@@ -30,16 +30,21 @@ fn agent() -> ureq::Agent {
         .build()
 }
 
-pub fn cookie_header(req: &Request, url: &Url) -> String {
+/// ¿Corresponde esta cookie a este destino? Dominio, ruta (RFC 6265), transporte y vigencia.
+pub fn cookie_applies(c: &crate::job::Cookie, url: &Url) -> bool {
     let host = url.host_str().unwrap_or("");
+    let d = c.domain.trim_start_matches('.');
+    let domain_ok = host == d || (!c.host_only && host.ends_with(&format!(".{d}")));
     let path = url.path();
+    let path_ok = path == c.path || (path.starts_with(&c.path) && (c.path.ends_with('/') || path[c.path.len()..].starts_with('/')));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |t| t.as_secs_f64());
+    domain_ok && path_ok && c.expiration_date.is_none_or(|t| t > now) && (!c.secure || url.scheme() == "https")
+}
+
+pub fn cookie_header(req: &Request, url: &Url) -> String {
     req.cookies
         .iter()
-        .filter(|c| {
-            let d = c.domain.trim_start_matches('.');
-            let domain_ok = host == d || (!c.host_only && host.ends_with(&format!(".{d}")));
-            domain_ok && path.starts_with(&c.path) && (!c.secure || url.scheme() == "https")
-        })
+        .filter(|c| cookie_applies(c, url))
         .map(|c| format!("{}={}", c.name, c.value))
         .collect::<Vec<_>>()
         .join("; ")
@@ -58,8 +63,8 @@ fn get(agent: &ureq::Agent, req: &Request, start: &str, range: Option<(u64, u64)
         if !req.user_agent.is_empty() {
             r = r.set("User-Agent", &req.user_agent);
         }
-        if !req.referer.is_empty() {
-            r = r.set("Referer", &req.referer);
+        if let Some(referer) = crate::util::referer_for(&req.referer, url.as_str()) {
+            r = r.set("Referer", &referer);
         }
         let c = cookie_header(req, &url);
         if !c.is_empty() {
@@ -162,6 +167,16 @@ fn tick(job: &Job, s: &mut Speed) {
     }
 }
 
+/// Sin ETag fuerte ni fecha no se puede saber si es el mismo archivo: se empieza de nuevo.
+fn same_version(saved: &str, current: &str) -> bool {
+    !saved.is_empty() && !saved.starts_with("W/") && saved == current
+}
+
+/// El rango recibido tiene que empezar donde se pidió.
+fn starts_at(content_range: Option<&str>, pos: u64) -> bool {
+    content_range.and_then(|r| r.strip_prefix("bytes ")?.split('-').next()?.trim().parse::<u64>().ok()) == Some(pos)
+}
+
 /// Devuelve Ok(true) si terminó, Ok(false) si se pausó o canceló.
 pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> {
     let agent = agent();
@@ -176,8 +191,7 @@ pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> 
         Some(p) if !saved_chunks.is_empty() && part_path(p).exists() => {
             let (resp, _) = get(&agent, req, &req.url, Some((0, 0)))?;
             let same_size = range_total(&resp) == Some(job.total.load(Ordering::SeqCst));
-            let same_file = saved_validator.is_empty() || validator(&resp) == saved_validator;
-            same_size && same_file
+            same_size && same_version(&saved_validator, &validator(&resp))
         }
         _ => false,
     };
@@ -390,6 +404,13 @@ fn fetch_chunk(job: &Job, agent: &ureq::Agent, url: &str, cell: &Mutex<Chunk>, f
     if resp.status() != 206 {
         return Err("El servidor dejó de aceptar descargas por partes".into());
     }
+    if !starts_at(resp.header("Content-Range"), c.pos) {
+        return Err("El servidor devolvió una parte distinta de la pedida".into());
+    }
+    let expected = job.info.lock().unwrap().validator.clone();
+    if !expected.is_empty() && !validator(&resp).is_empty() && validator(&resp) != expected {
+        return Err("El archivo cambió en el servidor mientras se descargaba".into());
+    }
     file.seek(SeekFrom::Start(c.pos)).map_err(|e| e.to_string())?;
     let mut body = resp.into_reader().take(c.end - c.pos);
     let mut buf = vec![0u8; 64 * 1024];
@@ -460,6 +481,23 @@ pub fn decode(data: &[u8]) -> Option<crate::job::Thumb> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn no_se_mezclan_versiones() {
+        assert!(same_version("\"a1\"", "\"a1\""));
+        assert!(!same_version("", "") && !same_version("W/\"a\"", "W/\"a\"") && !same_version("\"a\"", "\"b\""));
+        assert!(starts_at(Some("bytes 10-19/100"), 10) && !starts_at(Some("bytes 0-9/100"), 10) && !starts_at(None, 0));
+    }
+
+    #[test]
+    fn la_cookie_respeta_ruta_y_vigencia() {
+        let mut c = crate::job::Cookie { domain: "a.pe".into(), path: "/curso".into(), name: "s".into(), value: "1".into(), ..Default::default() };
+        let url = |u| Url::parse(u).unwrap();
+        assert!(cookie_applies(&c, &url("https://a.pe/curso/1")));
+        assert!(!cookie_applies(&c, &url("https://a.pe/cursos")));
+        c.expiration_date = Some(1.0);
+        assert!(!cookie_applies(&c, &url("https://a.pe/curso")));
+    }
     use crate::job::Job;
     use std::sync::Arc;
 

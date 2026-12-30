@@ -15,7 +15,7 @@
     for (const k in c) if (k in prefs && c[k].newValue !== undefined) { prefs[k] = c[k].newValue; changed = true; }
     if (changed) refreshAll();
   });
-  const label = () => (prefs.buttonStyle === "icon" || prefs.buttonSize === "mini" ? "⤓" : prefs.buttonClick === "menu" ? "Descargar  ▾" : "Descargar");
+  const label = () => (prefs.buttonStyle === "icon" || prefs.buttonSize === "mini" ? "⤓" : prefs.buttonClick === "menu" ? "Descargar  ▾" : t("Descargar"));
 
   function paint() {
     if (!host) return;
@@ -25,8 +25,8 @@
     root.querySelector(".wrap").className = `wrap ${up ? "up" : ""} ${right ? "right" : ""} ${prefs.buttonPosition[1] === "c" ? "center" : ""}`;
     button.className = `main ${prefs.buttonStyle} ${prefs.buttonSize}`;
     button.style.setProperty("--accent", /^#[0-9a-f]{6}$/i.test(prefs.buttonColor) ? prefs.buttonColor : "#2563eb");
-    button.title = prefs.buttonClick === "menu" ? "Descargar con Descárgalo" : "Descargar con Descárgalo (clic derecho: más opciones)";
-    button.setAttribute("aria-label", "Descargar con Descárgalo");
+    button.title = prefs.buttonClick === "menu" ? "Descargar con Descárgalo" : t("Descargar con Descárgalo (clic derecho: más opciones)");
+    button.setAttribute("aria-label", t("Descargar con Descárgalo"));
   }
 
   // Aplica al instante lo que se cambie en la configuración.
@@ -90,7 +90,7 @@
       if (!menu.hidden) return closeMenu();
       if (prefs.buttonClick === "menu") return openMenu();
       const [kind, quality] = prefs.buttonClick.split(":");
-      start(kind, quality, kind === "audio" ? "MP3" : quality ? `${quality}p` : "Mejor calidad");
+      start(kind, quality, kind === "audio" ? "MP3" : quality ? `${quality}p` : t("Mejor calidad"));
     });
     button.addEventListener("contextmenu", (e) => { stop(e); if (e.isTrusted && !jobId) openMenu(); });
     menu = document.createElement("div");
@@ -136,19 +136,19 @@
     subs.type = "checkbox";
     subs.checked = opts.subs;
     subs.onchange = () => (opts.subs = subs.checked);
-    label.append(subs, "Con subtítulos");
+    label.append(subs, t("Con subtítulos"));
     const cut = document.createElement("div");
     cut.className = "cut";
     const field = (key, hint) => {
       const i = document.createElement("input");
       i.value = opts[key];
       i.placeholder = hint;
-      i.setAttribute("aria-label", key === "start" ? "Recortar desde" : "Recortar hasta");
+      i.setAttribute("aria-label", key === "start" ? "Recortar desde" : t("Recortar hasta"));
       i.oninput = () => (opts[key] = i.value);
       return i;
     };
-    const from = field("start", "0:00"), to = field("end", "final");
-    cut.append("Recorte", from, "a", to);
+    const from = field("start", "0:00"), to = field("end", t("final"));
+    cut.append(t("Recorte"), from, "a", to);
     // Marcar el fragmento mientras se ve el video, sin escribir tiempos.
     const marks = document.createElement("div");
     marks.className = "cut";
@@ -159,7 +159,7 @@
     const mark = (text, key, input) => link(text, () => {
       if (video) opts[key] = input.value = clock(video.currentTime);
     });
-    marks.append(mark("⇤ Desde aquí", "start", from), mark("Hasta aquí ⇥", "end", to));
+    marks.append(mark(t("⇤ Desde aquí"), "start", from), mark(t("Hasta aquí ⇥"), "end", to));
     if (withSubs) box.append(label);
     box.append(cut, marks);
     return box;
@@ -168,26 +168,26 @@
   function fill(info) {
     menu.replaceChildren(note("OPCIONES"), options(!info?.direct), note("VIDEO"));
     if (info?.error?.startsWith("Abre")) {
-      menu.replaceChildren(note("Abre la aplicación Descárgalo para descargar este video."), ...buttonLinks());
+      menu.replaceChildren(note(t("Abre la aplicación Descárgalo para descargar este video.")), ...buttonLinks());
       return;
     }
     if (info?.direct) {
-      menu.append(item("Video original", "", "video", ""));
+      menu.append(item(t("Video original"), "", "video", ""));
     } else {
-      menu.append(item("Mejor calidad", "", "video", ""));
+      menu.append(item(t("Mejor calidad"), "", "video", ""));
       if (info?.ok && info.qualities.length) {
         for (const q of info.qualities) menu.append(item(`${q.height}p`, mb(q.size), "video", q.height));
       } else if (info === undefined) {
-        menu.append(note("Buscando calidades..."));
+        menu.append(note(t("Buscando calidades...")));
       } else {
-        for (const q of [1080, 720, 480]) menu.append(item(`Hasta ${q}p`, "", "video", q));
+        for (const q of [1080, 720, 480]) menu.append(item(t("Hasta {q}p", { q }), "", "video", q));
       }
     }
-    menu.append(note("SOLO AUDIO"), item("MP3", "compatible", "audio", "mp3"), item("Audio original", "sin convertir", "audio", ""));
+    menu.append(note("SOLO AUDIO"), item("MP3", "compatible", "audio", "mp3"), item(t("Audio original"), t("sin convertir"), "audio", ""));
     menu.append(...buttonLinks());
   }
 
-  const buttonLinks = () => [note("BOTÓN"), link("Ocultar en este sitio", hideHere), link("Cambiar diseño o posición", () => { closeMenu(); ask({ type: "overlay-options" }); })];
+  const buttonLinks = () => [note("BOTÓN"), link(t("Ocultar en este sitio"), hideHere), link(t("Cambiar diseño o posición"), () => { closeMenu(); ask({ type: "overlay-options" }); })];
 
   function link(text, action) {
     const b = document.createElement("button");
@@ -218,15 +218,15 @@
 
   async function start(kind, quality, label) {
     menu.hidden = true;
-    button.textContent = "Enviando...";
+    button.textContent = t("Enviando...");
     button.className = `main ${prefs.buttonStyle === "icon" ? "solid" : prefs.buttonStyle} small`;
     const r = await ask({ type: "overlay-send", kind, quality, ...opts });
     if (!r?.ok) {
-      button.textContent = r?.error?.startsWith("Para esto") ? "Requiere la app Descárgalo" : r?.error || "No se pudo";
+      button.textContent = r?.error?.startsWith("Para esto") ? "Requiere la app Descárgalo" : r?.error || t("No se pudo");
       return scheduleHide(5000);
     }
     if (r.browser) {
-      button.textContent = "✓ En las descargas del navegador";
+      button.textContent = t("✓ En las descargas del navegador");
       return scheduleHide(4000);
     }
     opts.start = opts.end = "";
@@ -237,11 +237,11 @@
       const j = await ask({ type: "job", id: jobId });
       const pct = j?.total ? Math.floor((j.done / j.total) * 100) + "%" : "";
       if (j && (j.state === "running" || j.state === "queued")) {
-        button.textContent = `Descargando ${label} ${pct}`;
+        button.textContent = t("Descargando {label} {pct}", { label, pct });
         return;
       }
       clearInterval(progressTimer);
-      button.textContent = j?.state === "done" ? `✓ Listo · ${label}` : j?.state === "paused" ? "Pausado en Descárgalo" : "Falló: mira la app";
+      button.textContent = j?.state === "done" ? t("✓ Listo · {label}", { label }) : j?.state === "paused" ? t("Pausado en Descárgalo") : t("Falló: mira la app");
       jobId = undefined;
       scheduleHide(5000);
     }, 800);

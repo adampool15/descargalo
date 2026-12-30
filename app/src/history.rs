@@ -42,7 +42,7 @@ pub fn load() -> (Vec<Arc<Job>>, u64) {
 }
 
 fn load_from(source: &std::path::Path) -> (Vec<Arc<Job>>, u64) {
-    let file: File = std::fs::read(source).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let file: File = read_json(source).unwrap_or_default();
     let mut next = file.next.max(1);
     let jobs = file
         .jobs
@@ -72,6 +72,27 @@ fn load_from(source: &std::path::Path) -> (Vec<Arc<Job>>, u64) {
         fetch_thumbnail(job.clone(), thumbnail.clone());
     }
     (jobs.into_iter().map(|(j, _)| j).collect(), next)
+}
+
+/// Lee un JSON. Si está dañado lo aparta como `.corrupto` para que el autoguardado no lo pise.
+pub fn read_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Option<T> {
+    let data = std::fs::read(path).ok()?;
+    match serde_json::from_slice(&data) {
+        Ok(value) => Some(value),
+        Err(_) => {
+            let _ = std::fs::rename(path, path.with_extension("corrupto"));
+            None
+        }
+    }
+}
+
+/// Escribe aparte y renombra: un corte de luz no deja el archivo a medias.
+pub fn write_atomic(path: &std::path::Path, data: &[u8]) -> bool {
+    let temporary = path.with_extension("tmp");
+    if let Some(d) = path.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    write_private(&temporary, data) && std::fs::rename(&temporary, path).is_ok()
 }
 
 pub fn save(jobs: &[Arc<Job>], next: u64, remember: bool) {
@@ -110,12 +131,7 @@ fn save_to(target: &std::path::Path, jobs: &[Arc<Job>], next: u64, remember: boo
     if last.0 == target && last.1 == data && target.exists() {
         return;
     }
-    let temporary = target.with_extension("tmp");
-    if let Some(d) = target.parent() {
-        let _ = std::fs::create_dir_all(d);
-    }
-    // Escribir aparte y renombrar evita un historial cortado si se apaga el equipo.
-    if write_private(&temporary, &data) && std::fs::rename(&temporary, target).is_ok() {
+    if write_atomic(target, &data) {
         *last = (target.to_path_buf(), data);
     }
 }

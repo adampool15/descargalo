@@ -29,15 +29,22 @@ function fileName(title, ext) {
 const save = (url, title, ext) => chrome.downloads.download({ url, filename: fileName(title, ext), conflictAction: "uniquify", saveAs: false });
 
 /** Solo se fotografía la pestaña pedida: si la persona cambia de pestaña, se detiene. */
+const sameDocument = (tab, active) => active?.id === tab.id && active.url === tab.url;
+
 async function shot(tab) {
-  const [active] = await chrome.tabs.query({ active: true, windowId: tab.windowId });
-  if (active?.id !== tab.id) throw new Error("Cambiaste de pestaña: captura cancelada");
-  return chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+  const check = async () => {
+    const [active] = await chrome.tabs.query({ active: true, windowId: tab.windowId });
+    if (!sameDocument(tab, active)) throw new Error(t("La página cambió: captura cancelada"));
+  };
+  await check();
+  const image = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+  await check();
+  return image;
 }
 
 async function captureVisible(tab) {
   await save(await shot(tab), `${tab.title} captura`, "png");
-  return { ok: true, message: "Captura guardada" };
+  return { ok: true, message: t("Captura guardada") };
 }
 
 async function captureFull(tab) {
@@ -87,20 +94,20 @@ async function captureFull(tab) {
   }
   await save(await dataUrl(await canvas.convertToBlob({ type: "image/png" })), `${tab.title} pagina completa`, "png");
   const cut = tops.at(-1) + page.view < page.height || canvas.height >= 30000;
-  return { ok: true, message: cut ? "Guardada. La página era muy larga y se recortó" : "Página completa guardada" };
+  return { ok: true, message: cut ? "Guardada. La página era muy larga y se recortó" : t("Página completa guardada") };
 }
 
 let busy = false;
 /** Una captura a la vez: dos a la vez se pisarían el desplazamiento. */
 async function capture(mode, tabId) {
-  if (busy) return { ok: false, error: "Ya hay una captura en curso" };
+  if (busy) return { ok: false, error: t("Ya hay una captura en curso") };
   busy = true;
   try {
     const tab = await chrome.tabs.get(tabId);
     const action = { visible: captureVisible, full: captureFull }[mode];
     return await action(tab);
   } catch (e) {
-    return { ok: false, error: "No se pudo: " + e.message };
+    return { ok: false, error: t("No se pudo: ") + e.message };
   } finally {
     busy = false;
   }

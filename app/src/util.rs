@@ -43,6 +43,41 @@ pub fn category(name: &str) -> &'static str {
     }
 }
 
+/// Guion de PowerShell para elegir un archivo o carpeta en Windows.
+pub fn dialog_script(folder: bool) -> String {
+    let (kind, value) = if folder { ("FolderBrowserDialog", "$d.SelectedPath") } else { ("OpenFileDialog", "$d.FileName") };
+    format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.{kind}; if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ {value} }}")
+}
+
+/// Aparta un nombre libre creándolo vacío: dos descargas nunca reciben el mismo ni pisan un archivo.
+pub fn reserve(dir: &Path, name: &str) -> std::io::Result<PathBuf> {
+    for _ in 0..1000 {
+        let path = unique_path(dir, name);
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(_) => return Ok(path),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::ErrorKind::AlreadyExists.into())
+}
+
+/// La referencia que se puede contar a `target`: completa solo en el mismo origen, sin usuario ni fragmento,
+/// solo el origen hacia otros sitios y nada al pasar de HTTPS a HTTP.
+pub fn referer_for(referer: &str, target: &str) -> Option<String> {
+    let (mut from, to) = (url::Url::parse(referer).ok()?, url::Url::parse(target).ok()?);
+    if !matches!(from.scheme(), "http" | "https") || (from.scheme() == "https" && to.scheme() == "http") {
+        return None;
+    }
+    from.set_fragment(None);
+    let _ = (from.set_username(""), from.set_password(None));
+    if from.origin() == to.origin() {
+        Some(from.into())
+    } else {
+        Some(format!("{}/", from.origin().ascii_serialization()))
+    }
+}
+
 pub fn unique_path(dir: &Path, name: &str) -> PathBuf {
     let base = Path::new(name);
     let stem = base.file_stem().and_then(|s| s.to_str()).unwrap_or("descarga");
@@ -168,6 +203,29 @@ pub fn percent_decode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn el_selector_compara_con_ok() {
+        for folder in [false, true] {
+            assert!(dialog_script(folder).contains("-eq [System.Windows.Forms.DialogResult]::OK)"));
+        }
+    }
+
+    #[test]
+    fn la_referencia_no_sale_completa_de_su_sitio() {
+        let page = "https://u:p@curso.example/clase?t=secreto#x";
+        assert_eq!(referer_for(page, "https://curso.example/a.mp4").unwrap(), "https://curso.example/clase?t=secreto");
+        assert_eq!(referer_for(page, "https://cdn.example/a.mp4").unwrap(), "https://curso.example/");
+        assert_eq!(referer_for(page, "http://curso.example/a.mp4"), None);
+    }
+
+    #[test]
+    fn dos_reservas_del_mismo_nombre_no_coinciden() {
+        let dir = std::env::temp_dir().join(format!("dl-reserve-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_ne!(reserve(&dir, "a.txt").unwrap(), reserve(&dir, "a.txt").unwrap());
+        let _ = std::fs::remove_dir_all(dir);
+    }
     #[test]
     fn titulos_y_etiquetas() {
         assert_eq!(clean_title("(3) Mi canción - YouTube"), "Mi canción");

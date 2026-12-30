@@ -90,7 +90,7 @@ fn path() -> std::path::PathBuf {
 }
 
 pub fn load() -> Vec<Watch> {
-    std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    crate::history::read_json(&path()).unwrap_or_default()
 }
 
 fn save(list: &[Watch]) {

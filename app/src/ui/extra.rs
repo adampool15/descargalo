@@ -55,9 +55,8 @@ pub(super) fn pick_file() -> Option<PathBuf> {
     let text = if cfg!(target_os = "macos") {
         Command::new("osascript").args(["-e", "POSIX path of (choose file)"]).output()
     } else if cfg!(windows) {
-        let script = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; \
-                      $d = New-Object System.Windows.Forms.OpenFileDialog; if ($d.ShowDialog() -eq 'palette(ui.ctx()).ok') { $d.FileName }";
-        hidden(Command::new("powershell").args(["-NoProfile", "-STA", "-Command", script])).output()
+        let script = crate::util::dialog_script(false);
+        hidden(Command::new("powershell").args(["-NoProfile", "-STA", "-Command", script.as_str()])).output()
     } else {
         return None;
     };

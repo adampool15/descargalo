@@ -151,7 +151,7 @@ fn transcript(job: &Job, tmp: &Path, dir: &Path, generation: u64) -> Result<bool
     let source = files.first().ok_or("El sitio no tiene subtítulos en esos idiomas, así que no hay transcripción")?;
     let text = crate::transcript::from_srt(&std::fs::read_to_string(source).map_err(|e| e.to_string())?);
     let stem = source.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "transcripcion".into());
-    let path = unique_path(dir, &format!("{stem}.txt"));
+    let path = crate::util::reserve(dir, &format!("{stem}.txt")).map_err(|e| e.to_string())?;
     std::fs::write(&path, &text).map_err(|e| format!("No pude guardar la transcripción: {e}"))?;
     remove_staging(tmp);
     finish(job, path, text.len() as u64, String::new());
@@ -194,7 +194,7 @@ fn publish(job: &Job, tmp: &Path, dir: &Path) -> Result<(), String> {
     let (main, size) = files.first().filter(|(n, _)| !is_subtitle(n)).cloned().ok_or("yt-dlp no generó ningún archivo")?;
     let stem = |p: &Path| p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let old_stem = stem(Path::new(&main));
-    let path = unique_path(dir, &main);
+    let path = crate::util::reserve(dir, &main).map_err(|e| e.to_string())?;
     let new_stem = stem(&path);
     let mut subtitles = 0;
     for (i, (name, _)) in files.iter().enumerate() {
@@ -309,8 +309,8 @@ fn tool_command(ytdlp: &Path) -> Command {
 
 /// Agrega referer, navegador y cookies. El archivo de cookies se borra al soltar el resultado.
 fn add_session(cmd: &mut Command, req: &Request, tag: &str) -> Result<Option<TempFile>, String> {
-    if !req.referer.is_empty() {
-        cmd.args(["--referer", &req.referer]);
+    if let Some(referer) = crate::util::referer_for(&req.referer, &req.url) {
+        cmd.args(["--referer", &referer]);
     }
     if !req.user_agent.is_empty() {
         cmd.args(["--user-agent", &req.user_agent]);

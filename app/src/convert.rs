@@ -1,6 +1,5 @@
 //! Convierte archivos a otros formatos con FFmpeg, sin tocar el original.
 use crate::job::Job;
-use crate::util::unique_path;
 use crate::ytdlp::{find_tool, hidden};
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -135,7 +134,7 @@ pub fn run(job: &Job, generation: u64) -> Result<bool, String> {
         return Err(format!("FFmpeg no pudo convertir: {last}"));
     }
     let out = {
-        let out = unique_path(dir, &format!("{stem}.{format}"));
+        let out = crate::util::reserve(dir, &format!("{stem}.{format}")).map_err(|e| e.to_string())?;
         std::fs::rename(&partial, &out).map_err(|e| e.to_string())?;
         out
     };

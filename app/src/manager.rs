@@ -96,9 +96,7 @@ pub struct Manager {
 impl Manager {
     pub fn new() -> Arc<Manager> {
         migrate(&config_path());
-        let config = std::fs::read(config_path())
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
+        let config = history::read_json(&config_path())
             .map(renamed_folder)
             .unwrap_or_default();
         let (jobs, next) = history::load();
@@ -168,7 +166,7 @@ impl Manager {
             let _ = std::fs::create_dir_all(d);
         }
         let c = self.config.lock().unwrap().clone();
-        let _ = std::fs::write(p, serde_json::to_vec_pretty(&c).unwrap_or_default());
+        history::write_atomic(&p, &serde_json::to_vec_pretty(&c).unwrap_or_default());
     }
 
     pub fn add(self: &Arc<Self>, req: Request) -> Result<u64, String> {
@@ -196,9 +194,7 @@ impl Manager {
                 return Err("Solo se pueden recortar videos y audios".into());
             }
         }
-        // Un doble clic o una orden repetida no crea otra copia de lo que ya se está bajando.
-        let running = self.jobs.lock().unwrap().iter().find(|j| matches!(j.state(), RUNNING | QUEUED) && j.req.same_download(&req)).map(|j| j.id);
-        Ok(running.unwrap_or_else(|| self.enqueue(req)))
+        Ok(self.enqueue(req, true))
     }
 
     /// Convertir solo se pide desde la ventana: ningún origen externo pasa rutas del equipo.
@@ -207,14 +203,22 @@ impl Manager {
             return Err("No se puede convertir ese archivo a ese formato".into());
         }
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        Ok(self.enqueue(Request { kind: "convert".into(), url: path.display().to_string(), quality: format.into(), title: format!("{name} a {}", format.to_uppercase()), ..Default::default() }))
+        Ok(self.enqueue(Request { kind: "convert".into(), url: path.display().to_string(), quality: format.into(), title: format!("{name} a {}", format.to_uppercase()), ..Default::default() }, false))
     }
 
-    fn enqueue(self: &Arc<Self>, req: Request) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        let job = Job::new(id, req);
+    fn enqueue(self: &Arc<Self>, req: Request, unique: bool) -> u64 {
+        let job = {
+            // Un doble clic o una orden repetida, aunque lleguen a la vez, no crean otra copia.
+            let mut jobs = self.jobs.lock().unwrap();
+            if let Some(j) = jobs.iter().find(|j| unique && matches!(j.state(), RUNNING | QUEUED) && j.req.same_download(&req)) {
+                return j.id;
+            }
+            let job = Job::new(self.next_id.fetch_add(1, Ordering::SeqCst), req);
+            jobs.push(job.clone());
+            job
+        };
+        let id = job.id;
         fetch_thumbnail(job.clone(), job.req.thumbnail.clone());
-        self.jobs.lock().unwrap().push(job);
         self.trim_history();
         self.schedule();
         if let Some(f) = self.on_new.lock().unwrap().as_ref() {
@@ -364,11 +368,16 @@ impl Manager {
 
     /// Resumen para la extensión.
     pub fn status(&self) -> serde_json::Value {
+        self.status_where(|_| true)
+    }
+
+    /// Resumen de las descargas recientes que cumplen `wanted`: primero se filtra y después se recorta.
+    pub fn status_where(&self, wanted: impl Fn(&Job) -> bool) -> serde_json::Value {
         let jobs = self.jobs.lock().unwrap();
         let list: Vec<_> = jobs
             .iter()
             .rev()
-            .filter(|j| j.req.kind != "convert")
+            .filter(|j| j.req.kind != "convert" && wanted(j))
             .take(100)
             .map(|j| {
                 let i = j.info.lock().unwrap();
@@ -498,10 +507,19 @@ fn next_time(text: &str, now: chrono::DateTime<chrono::Local>) -> Option<chrono:
     None
 }
 
+/// ¿Se puede ejecutar la acción final? Solo si cada descarga vigilada terminó bien.
+pub fn all_done(states: &[u8]) -> bool {
+    !states.is_empty() && states.iter().all(|s| *s == DONE)
+}
+
 fn save_text(job: &Job, dir: &std::path::Path) -> Result<bool, String> {
+    // El texto no se guarda en el historial (puede ser privado): tras reiniciar hay que volver a capturarlo.
+    if job.req.text.is_empty() {
+        return Err("Vuelve a capturar la página: el texto no se conserva al cerrar la aplicación".into());
+    }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let title = if job.req.title.is_empty() { "pagina" } else { &job.req.title };
-    let path = util::unique_path(dir, &format!("{}.md", util::sanitize(title)));
+    let path = util::reserve(dir, &format!("{}.md", util::sanitize(title))).map_err(|e| e.to_string())?;
     std::fs::write(&path, job.req.text.as_bytes()).map_err(|e| e.to_string())?;
     let n = job.req.text.len() as u64;
     job.done.store(n, Ordering::SeqCst);
@@ -515,6 +533,33 @@ fn save_text(job: &Job, dir: &std::path::Path) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn solo_un_exito_completo_permite_apagar() {
+        assert!(all_done(&[DONE, DONE]));
+        for other in [PAUSED, FAILED, CANCELLED, QUEUED, RUNNING] {
+            assert!(!all_done(&[DONE, other]));
+        }
+        assert!(!all_done(&[]));
+    }
+
+    #[test]
+    fn dos_altas_simultaneas_crean_una_sola_descarga() {
+        crate::test_env();
+        let m = Manager::new();
+        let barrier = Arc::new(std::sync::Barrier::new(8));
+        let threads: Vec<_> = (0..8)
+            .map(|_| {
+                let (m, barrier) = (m.clone(), barrier.clone());
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    m.add(Request { kind: "direct".into(), url: "http://10.255.255.1/a".into(), ..Default::default() }).unwrap()
+                })
+            })
+            .collect();
+        let ids: std::collections::HashSet<u64> = threads.into_iter().map(|t| t.join().unwrap()).collect();
+        assert_eq!(ids.len(), 1);
+    }
     use std::time::Duration;
 
     #[test]
