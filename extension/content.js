@@ -1,8 +1,8 @@
 // Botón flotante sobre los videos, con menú de calidad y progreso.
 (() => {
   let host, shadow, button, menu, video, hideTimer, progressTimer, jobId;
-  const opts = { subs: false, start: "", end: "" };
-  const prefs = { button: true, buttonPosition: "tl", buttonSize: "normal", buttonStyle: "solid", buttonColor: "#2563eb", buttonAlways: false, buttonClick: "menu", blockedSites: [] };
+  const opts = { subs: false, private: false, start: "", end: "" };
+  const prefs = { trimStyle: "both", button: true, buttonPosition: "tl", buttonSize: "normal", buttonStyle: "solid", buttonColor: "#2563eb", buttonAlways: false, buttonClick: "menu", blockedSites: [] };
   // Dentro de un reproductor incrustado cuenta el sitio que se está visitando, no el del reproductor.
   const site = (() => {
     const top = location.ancestorOrigins?.length ? location.ancestorOrigins[location.ancestorOrigins.length - 1] : location.origin;
@@ -152,6 +152,12 @@
     subs.checked = opts.subs;
     subs.onchange = () => (opts.subs = subs.checked);
     label.append(subs, t("Con subtítulos"));
+    const hidden = document.createElement("label");
+    const keep = document.createElement("input");
+    keep.type = "checkbox";
+    keep.checked = opts.private;
+    keep.onchange = () => (opts.private = keep.checked);
+    hidden.append(keep, t("Guardar en privado"));
     const cut = document.createElement("div");
     cut.className = "cut";
     const field = (key, hint) => {
@@ -177,6 +183,11 @@
     marks.append(mark(t("⇤ Desde aquí"), "start", from), mark(t("Hasta aquí ⇥"), "end", to));
     if (withSubs) box.append(label);
     box.append(cut, marks);
+    box.prepend(hidden);
+    if (video && isFinite(video.duration) && video.duration > 1 && prefs.trimStyle !== "numbers") {
+      box.append(dlTrimBar(video.duration, (start, end) => { opts.start = from.value = start; opts.end = to.value = end; }));
+      if (prefs.trimStyle === "bar") cut.hidden = true;
+    }
     return box;
   }
 

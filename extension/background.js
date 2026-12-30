@@ -56,6 +56,12 @@ async function send(job) {
   } catch (e) {
     // Sin la aplicación, el navegador se encarga de lo que puede.
     if (e instanceof TypeError) {
+      // Sin la aplicación no hay carpeta privada: mejor no descargar que guardarlo a la vista.
+      if (job.private) {
+        const error = "Las descargas privadas necesitan la aplicación abierta";
+        notify(error);
+        return { ok: false, error };
+      }
       const result = await standalone(job);
       if (!result.ok) notify(result.error);
       return result;
@@ -243,9 +249,15 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         const v = await fromVideo(msg, sender);
         return v.direct ? { ok: true, direct: true } : info(v);
       }
+      if (msg.type === "overlay-image") {
+        const url = String(msg.src || "");
+        if (!/^https?:\/\//.test(url)) return { ok: false, error: "Solicitud no válida" };
+        return send({ kind: "direct", url, referer: sender.url || "", title: String(msg.title || "").slice(0, 120) });
+      }
       if (msg.type === "overlay-send") {
         const v = await fromVideo(msg, sender);
         const { direct, ...job } = v;
+        job.private = !!msg.private;
         job.subs = msg.subs ? (await settings()).languages : "";
         job.start = String(msg.start || "").slice(0, 12);
         job.end = String(msg.end || "").slice(0, 12);

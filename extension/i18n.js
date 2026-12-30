@@ -1,5 +1,14 @@
 // Textos en inglés. La clave es el texto en español: si falta una traducción, la prueba i18n falla.
 const EN = {
+  "Solo números": "Numbers only",
+  "Solo barra": "Slider only",
+  "Barra y números": "Slider and numbers",
+  "Estilo de recorte": "Trim style",
+  "Botón también sobre las imágenes": "Button on images too",
+  "Botón de imágenes en este sitio": "Image button on this site",
+  "Botón de video en": "Video button on",
+  "Guardar en privado": "Save as private",
+  "Descargar imagen": "Download image",
   "Como el sistema": "Same as system",
   "Claro": "Light",
   "Oscuro": "Dark",

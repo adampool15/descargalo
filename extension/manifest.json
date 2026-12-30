@@ -41,7 +41,9 @@
       ],
       "js": [
         "i18n.js",
-        "content.js"
+        "trim.js",
+        "content.js",
+        "images.js"
       ],
       "all_frames": true,
       "run_at": "document_idle"

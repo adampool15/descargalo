@@ -36,6 +36,8 @@ pub struct Config {
     pub language: String,
     /// Ya se mostró la bienvenida.
     pub welcomed: bool,
+    /// "both" | "bar" | "numbers"
+    pub trim_style: String,
     pub private_folder: PathBuf,
     /// "sal$huella" del PIN; vacío = las privadas solo se ocultan.
     pub private_pin: String,
@@ -48,7 +50,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
-        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "dark".into(), language: String::new(), welcomed: false, private_folder: PathBuf::from(std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default()).join("Downloads").join("Descargalo Privado"), private_pin: String::new(), auto_resume: true, defaults: 0 }
+        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "dark".into(), language: String::new(), welcomed: false, trim_style: "both".into(), private_folder: PathBuf::from(std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default()).join("Downloads").join("Descargalo Privado"), private_pin: String::new(), auto_resume: true, defaults: 0 }
     }
 }
 

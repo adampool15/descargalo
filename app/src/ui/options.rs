@@ -259,11 +259,12 @@ impl App {
         if analyze {
             self.analyze(ui.ctx());
         }
+        let trim_style = self.manager.config.lock().unwrap().trim_style.clone();
         let o = &mut self.opts;
 
         ui.separator();
         ui.label(RichText::new(t("Recorte")).strong());
-        if let Some(max) = duration_secs {
+        if let Some(max) = duration_secs.filter(|_| trim_style != "numbers") {
             let mut from = parse_time(&o.start).unwrap_or(0.0).min(max);
             let mut to = parse_time(&o.end).unwrap_or(max).min(max);
             if range_slider(ui, &mut from, &mut to, max) {
@@ -272,10 +273,13 @@ impl App {
             }
         }
         ui.horizontal(|ui| {
-            ui.label(RichText::new(t("Desde")).color(p.muted));
-            ui.add(egui::TextEdit::singleline(&mut o.start).hint_text("0:00").desired_width(70.0));
-            ui.label(RichText::new("hasta").color(p.muted));
-            ui.add(egui::TextEdit::singleline(&mut o.end).hint_text("final").desired_width(70.0));
+            // Sin duración conocida no hay barra: los números se muestran siempre.
+            if trim_style != "bar" || duration_secs.is_none() {
+                ui.label(RichText::new(t("Desde")).color(p.muted));
+                ui.add(egui::TextEdit::singleline(&mut o.start).hint_text("0:00").desired_width(70.0));
+                ui.label(RichText::new("hasta").color(p.muted));
+                ui.add(egui::TextEdit::singleline(&mut o.end).hint_text("final").desired_width(70.0));
+            }
             let written = !o.start.is_empty() || !o.end.is_empty();
             if ui.add_enabled(written, egui::Button::new(t("Apartar y marcar otro"))).on_hover_text(t("Cada fragmento se descarga como un archivo")).clicked() && crate::util::section(&o.start, &o.end).is_ok() {
                 o.fragments.push((std::mem::take(&mut o.start), std::mem::take(&mut o.end)));

@@ -69,6 +69,12 @@ impl App {
             }
         });
         ui.horizontal(|ui| {
+            ui.label(t("Recorte"));
+            for (value, name) in [("both", t("Barra y números")), ("bar", t("Solo barra")), ("numbers", t("Solo números"))] {
+                changed |= ui.selectable_value(&mut c.trim_style, value.to_string(), name).changed();
+            }
+        });
+        ui.horizontal(|ui| {
             ui.label(t("Idioma"));
             for (value, name) in [("", t("Automático")), ("es", "Español"), ("en", "English")] {
                 if ui.selectable_value(&mut c.language, value.to_string(), name).changed() {

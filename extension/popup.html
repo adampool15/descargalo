@@ -65,6 +65,7 @@
     <div class="chips" id="qualities"></div>
     <h2>Solo audio</h2>
     <div class="chips"><button id="mp3">MP3</button><button id="audio">Audio original</button></div>
+    <label><input type="checkbox" id="private"> Guardar en privado</label>
     <details>
     <summary>Subtítulos y recorte</summary>
     <div class="opts">
@@ -74,6 +75,7 @@
       <input id="start" placeholder="0:00" aria-label="Recortar desde">
       <input id="end" placeholder="final" aria-label="Recortar hasta">
     </div>
+    <div id="trimBar"></div>
     </details>
   </div>
 </div>
@@ -135,8 +137,10 @@
   <label><input type="checkbox" id="youtubeCookies"> Usar mi sesión también en YouTube</label>
   <label><input type="checkbox" id="capture"> Capturar las descargas del navegador</label>
   <label><input type="checkbox" id="button"> Botón sobre los videos</label>
-  <label id="siteRow"><input type="checkbox" id="siteButton"> Mostrarlo en <span id="siteName">este sitio</span></label>
+  <label id="siteRow"><input type="checkbox" id="siteButton"> Botón de video en <span id="siteName">este sitio</span></label>
+  <label><input type="checkbox" id="imageSite"> Botón de imágenes en este sitio</label>
   <div class="tools"><button id="openOptions">Diseño, posición y más opciones</button></div>
 </details>
 <script src="i18n.js"></script>
+<script src="trim.js"></script>
 <script src="popup.js"></script>

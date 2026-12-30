@@ -189,6 +189,7 @@ function findVideo() {
 
 /** Subtítulos y recorte elegidos en la tarjeta. */
 const extras = () => ({
+  private: $("private").checked,
   subs: $("subs").checked ? $("languages").value : "",
   start: $("start").value.trim(),
   end: $("end").value.trim(),
@@ -224,6 +225,11 @@ async function videoCard(manifest) {
   }
   show(title, thumbnail, [host, seen.duration ? time(seen.duration) : "", appOn ? "buscando calidades..." : ""]);
   qualityButtons(null, page);
+  const { trimStyle } = await chrome.storage.local.get({ trimStyle: "both" });
+  if (seen.duration > 1 && trimStyle !== "numbers") {
+    $("trimBar").replaceChildren(dlTrimBar(seen.duration, (start, end) => { $("start").value = start; $("end").value = end; }));
+    if (trimStyle === "bar") $("start").hidden = $("end").hidden = true;
+  }
   $("mp3").onclick = () => page("audio", "mp3");
   $("audio").onclick = () => page("audio", "");
   if (!appOn) return;
@@ -299,6 +305,13 @@ async function init() {
       const now = (await chrome.storage.local.get({ blockedSites: [] })).blockedSites.filter((h) => h !== host);
       if (!$("siteButton").checked) now.push(host);
       await chrome.storage.local.set({ blockedSites: now });
+    };
+    const { blockedImageSites } = await chrome.storage.local.get({ blockedImageSites: [] });
+    $("imageSite").checked = !blockedImageSites.includes(host);
+    $("imageSite").onchange = async () => {
+      const others = (await chrome.storage.local.get({ blockedImageSites: [] })).blockedImageSites.filter((h) => h !== host);
+      if (!$("imageSite").checked) others.push(host);
+      await chrome.storage.local.set({ blockedImageSites: others });
     };
   }
   $("languages").value = s.languages;
