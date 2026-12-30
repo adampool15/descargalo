@@ -1,5 +1,9 @@
 // Textos en inglés. La clave es el texto en español: si falta una traducción, la prueba i18n falla.
 const EN = {
+  "Como el sistema": "Same as system",
+  "Claro": "Light",
+  "Oscuro": "Dark",
+  "Apariencia": "Appearance",
   "Conectando...": "Connecting...", "Conectado": "Connected", "Sin aplicación": "App not running", "Modo sin aplicación": "Browser-only mode",
   "La extensión descarga archivos, imágenes, texto y videos directos. Para YouTube, streaming, MP3, recortes, subtítulos y listas, abre Descárgalo.": "The extension downloads files, images, text and direct videos. For YouTube, streaming, MP3, trimming, subtitles and playlists, open Descárgalo.",
   "Miniatura del video": "Video thumbnail", "Buscando datos del video...": "Looking for video details...", "Descargar video": "Download video", "Solo audio": "Audio only", "Audio original": "Original audio",
@@ -67,5 +71,15 @@ function translatePage(root) {
 const dlReady = typeof chrome === "undefined" || !chrome.storage ? Promise.resolve() : chrome.storage.local.get("language").then(({ language }) => {
   if (language === "es" || language === "en") dlLanguage = language;
 });
+
+/** Oscuro salvo que se elija claro o "como el sistema". */
+function applyTheme(theme) {
+  const light = theme === "light" || (theme === "system" && matchMedia("(prefers-color-scheme: light)").matches);
+  document.documentElement.dataset.theme = light ? "light" : "dark";
+}
+if (typeof document !== "undefined" && typeof chrome !== "undefined" && chrome.storage && location.protocol === "chrome-extension:") {
+  chrome.storage.local.get({ theme: "dark" }).then(({ theme }) => applyTheme(theme));
+  chrome.storage.onChanged.addListener((c) => { if (c.theme) applyTheme(c.theme.newValue); });
+}
 
 if (typeof module !== "undefined") module.exports = { EN, t };

@@ -36,12 +36,14 @@ pub struct Config {
     pub language: String,
     /// Ya se mostró la bienvenida.
     pub welcomed: bool,
+    /// Versión de los valores por defecto ya aplicados.
+    pub defaults: u8,
 }
 
 impl Default for Config {
     fn default() -> Self {
         let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
-        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "system".into(), language: String::new(), welcomed: false }
+        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "dark".into(), language: String::new(), welcomed: false, defaults: 0 }
     }
 }
 
@@ -79,6 +81,17 @@ fn renamed_folder(mut config: Config) -> Config {
     config
 }
 
+/// Quien venía de "como el sistema" sin elegirlo pasa a oscuro una sola vez.
+fn new_defaults(mut config: Config) -> Config {
+    if config.defaults < 1 {
+        if config.theme == "system" {
+            config.theme = "dark".into();
+        }
+        config.defaults = 1;
+    }
+    config
+}
+
 pub struct Manager {
     pub jobs: Mutex<Vec<Arc<Job>>>,
     pub config: Mutex<Config>,
@@ -100,7 +113,8 @@ impl Manager {
         migrate(&config_path());
         let config = history::read_json(&config_path())
             .map(renamed_folder)
-            .unwrap_or_default();
+            .map(new_defaults)
+            .unwrap_or_else(|| new_defaults(Config::default()));
         let (jobs, next) = history::load();
         let manager = Arc::new(Manager {
             jobs: Mutex::new(jobs),
@@ -534,6 +548,17 @@ fn save_text(job: &Job, dir: &std::path::Path) -> Result<bool, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn oscuro_por_defecto_sin_pisar_lo_elegido() {
+        use super::{new_defaults, Config};
+        assert_eq!(new_defaults(Config::default()).theme, "dark");
+        let old: Config = serde_json::from_str(r#"{"theme":"system"}"#).unwrap();
+        assert_eq!(new_defaults(Config { defaults: 0, ..old }).theme, "dark");
+        let chosen = Config { theme: "system".into(), defaults: 1, ..Config::default() };
+        assert_eq!(new_defaults(chosen).theme, "system");
+        assert_eq!(new_defaults(Config { theme: "light".into(), ..Config::default() }).theme, "light");
+    }
+
     use super::*;
 
     #[test]

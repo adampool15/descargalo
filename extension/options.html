@@ -6,7 +6,7 @@
 <link rel="icon" href="icon48.png">
 <style>
   :root { color-scheme: dark; --bg:#0b1120; --card:#162036; --field:#1e2942; --line:#2d3a56; --text:#f1f5f9; --muted:#94a3b8; }
-  @media (prefers-color-scheme: light) { :root { color-scheme: light; --bg:#f7f8fc; --card:#ffffff; --field:#eef0f7; --line:#d9deea; --text:#111827; --muted:#4b5563; } }
+  :root[data-theme="light"] { color-scheme: light; --bg:#f7f8fc; --card:#ffffff; --field:#eef0f7; --line:#d9deea; --text:#111827; --muted:#4b5563; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
   main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
@@ -75,6 +75,8 @@
 
   <section>
 <div class="card">
+  <h2>Apariencia</h2>
+  <select id="theme" aria-label="Apariencia"><option value="dark">Oscuro</option><option value="light">Claro</option><option value="system">Como el sistema</option></select>
   <h2>Idioma</h2>
   <select id="language" aria-label="Idioma"><option value="">Automático</option><option value="es">Español</option><option value="en">English</option></select>
 </div>

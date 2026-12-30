@@ -39,9 +39,24 @@
     else if (host.style.display !== "none") { place(); scheduleHide(); }
   }
 
+  // Algunos reproductores (Reddit, componentes web) viven dentro de un shadow DOM.
+  const shadowOf = (el) => el.shadowRoot || (el instanceof HTMLElement && el.tagName.includes("-") ? globalThis.chrome?.dom?.openOrClosedShadowRoot?.(el) : null);
+  let found = [], foundAt = -Infinity;
+  function videos() {
+    if (performance.now() - foundAt < 1500 && found.every((v) => v.isConnected)) return found;
+    found = [];
+    const walk = (root) => {
+      found.push(...root.querySelectorAll("video"));
+      for (const el of root.querySelectorAll("*")) { const inner = el !== host && shadowOf(el); if (inner) walk(inner); }
+    };
+    walk(document);
+    foundAt = performance.now();
+    return found;
+  }
+
   function showFirst() {
     if (!active()) return;
-    const v = [...document.querySelectorAll("video")].find((v) => {
+    const v = videos().find((v) => {
       const r = v.getBoundingClientRect();
       return r.width >= 200 && r.height >= 110 && r.bottom > 0 && r.top < innerHeight;
     });
@@ -259,7 +274,7 @@
   }
 
   function videoAt(x, y) {
-    for (const v of document.querySelectorAll("video")) {
+    for (const v of videos()) {
       const r = v.getBoundingClientRect();
       if (r.width >= 200 && r.height >= 110 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return v;
     }
@@ -290,6 +305,9 @@
     host.style.display = "block";
     if (!prefs.buttonAlways) scheduleHide();
   }
+
+  // Los eventos de video no salen de un shadow DOM: se revisa cada cierto tiempo.
+  setInterval(() => { if (prefs.buttonAlways && !document.hidden) showFirst(); }, 2500);
 
   let last = 0;
   document.addEventListener("mousemove", (e) => {

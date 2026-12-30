@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <style>
   :root { color-scheme: dark; --bg:#0b1120; --card:#162036; --field:#1e2942; --line:#2d3a56; --text:#f1f5f9; --muted:#94a3b8; --accent:#5b52ee; --ok:#34d399; --bad:#f87171; }
-  @media (prefers-color-scheme: light) { :root { color-scheme: light; --bg:#f7f8fc; --card:#ffffff; --field:#eef0f7; --line:#d9deea; --text:#111827; --muted:#4b5563; --accent:#4f46e5; --ok:#047857; --bad:#b91c1c; } }
+  :root[data-theme="light"] { color-scheme: light; --bg:#f7f8fc; --card:#ffffff; --field:#eef0f7; --line:#d9deea; --text:#111827; --muted:#4b5563; --accent:#4f46e5; --ok:#047857; --bad:#b91c1c; }
   * { box-sizing: border-box; }
   body { width: 400px; margin: 0; padding: 14px; background: var(--bg); color: var(--text); font: 13px "Segoe UI", system-ui, sans-serif; }
   button { font: inherit; color: inherit; background: var(--field); border: 1px solid transparent; border-radius: 8px; padding: 7px 12px; min-height: 32px; cursor: pointer; transition: background .15s, border-color .15s; }

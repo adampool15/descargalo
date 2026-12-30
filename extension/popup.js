@@ -172,7 +172,13 @@ function setConnected(on) {
 /** El video principal de la página: miniatura y archivo, si lo hay. */
 function findVideo() {
   const area = (v) => v.clientWidth * v.clientHeight;
-  const v = [...document.querySelectorAll("video")].sort((a, b) => area(b) - area(a))[0];
+  const all = [];
+  const walk = (root) => {
+    all.push(...root.querySelectorAll("video"));
+    for (const el of root.querySelectorAll("*")) if (el.shadowRoot) walk(el.shadowRoot);
+  };
+  walk(document);
+  const v = all.sort((a, b) => area(b) - area(a))[0];
   return {
     hasVideo: !!v,
     src: v?.currentSrc || "",

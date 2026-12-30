@@ -85,6 +85,8 @@ async function init() {
   sites();
 }
 dlReady.then(() => (translatePage(document), init()));
+$("theme").onchange = () => chrome.storage.local.set({ theme: $("theme").value });
+chrome.storage.local.get({ theme: "dark" }).then(({ theme }) => ($("theme").value = theme));
 $("language").onchange = async () => {
   const language = $("language").value;
   await (language ? chrome.storage.local.set({ language }) : chrome.storage.local.remove("language"));
