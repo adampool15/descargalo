@@ -85,7 +85,7 @@ impl App {
                 req.title = e.title.clone();
                 req.folder = list.title.clone();
                 req.number = i as u32 + 1;
-                if let Err(e) = self.manager.add(req) {
+                if let Err(e) = self.add_here(req) {
                     self.notice = e;
                 }
             }
@@ -145,7 +145,7 @@ impl App {
                 // Un recorte escrito arriba no se aplica a todo un lote.
                 req.start.clear();
                 req.end.clear();
-                if let Err(e) = self.manager.add(req) {
+                if let Err(e) = self.add_here(req) {
                     self.notice = e;
                 }
             }

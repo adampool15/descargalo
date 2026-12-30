@@ -123,7 +123,7 @@ impl App {
                     ui.separator();
                     let finished = jobs.iter().any(|j| matches!(j.state(), DONE | FAILED | CANCELLED));
                     if ui.add_enabled(finished, egui::Button::new(t("Limpiar historial"))).on_hover_text(t("Vacía la lista; no borra los archivos")).clicked() {
-                        self.manager.clear_finished();
+                        self.manager.clear_finished(self.private_view);
                         self.textures.clear();
                         ui.close_menu();
                     }
@@ -256,6 +256,14 @@ impl App {
                             if let Some(p) = path.as_ref().filter(|p| state == DONE && p.is_file() && !crate::convert::targets(p).is_empty()) {
                                 if ui.button(t("Convertir")).clicked() {
                                     self.extra.convert = Some(p.clone());
+                                }
+                            }
+                            if state == DONE {
+                                let private = job.private.load(Ordering::SeqCst);
+                                if ui.button(t(if private { "Sacar de privadas" } else { "Hacer privada" })).clicked() {
+                                    if let Err(e) = self.manager.set_private(job, !private) {
+                                        self.notice = e;
+                                    }
                                 }
                             }
                             if job.req.kind == "direct" && state != DONE && extra::is_zip(&job.req.url) && ui.button(t("Ver contenido")).clicked() {

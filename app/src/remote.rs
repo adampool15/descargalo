@@ -36,7 +36,7 @@ pub fn forget() {
 /// Todo lo que un teléfono puede pedir. No abre, borra ni lee archivos.
 pub fn action(manager: &Arc<Manager>, v: &serde_json::Value) -> (u16, String) {
     let error = |code, text: &str| (code, serde_json::json!({ "error": text }).to_string());
-    let job = v["id"].as_u64().and_then(|id| manager.jobs.lock().unwrap().iter().find(|j| j.id == id && j.req.kind != "convert").cloned());
+    let job = v["id"].as_u64().and_then(|id| manager.jobs.lock().unwrap().iter().find(|j| j.id == id && j.req.kind != "convert" && !j.private.load(std::sync::atomic::Ordering::SeqCst)).cloned());
     use crate::job::{CANCELLED, FAILED, PAUSED, QUEUED, RUNNING};
     match v["action"].as_str().unwrap_or("") {
         "status" => {
@@ -44,7 +44,7 @@ pub fn action(manager: &Arc<Manager>, v: &serde_json::Value) -> (u16, String) {
             let list: Vec<_> = jobs
                 .iter()
                 .rev()
-                .filter(|j| j.req.kind != "convert")
+                .filter(|j| j.req.kind != "convert" && !j.private.load(std::sync::atomic::Ordering::SeqCst))
                 .take(50)
                 .map(|j| {
                     let i = j.info.lock().unwrap();
@@ -67,6 +67,7 @@ pub fn action(manager: &Arc<Manager>, v: &serde_json::Value) -> (u16, String) {
             let added = crate::server::agent_request(v["url"].as_str().unwrap_or(""), "").and_then(|mut r| {
                 r.agent = false;
                 r.public_only = true;
+                r.private = false;
                 r.folder = "Teléfono".into();
                 manager.add(r)
             });

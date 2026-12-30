@@ -12,6 +12,7 @@ mod i18n;
 mod http;
 mod job;
 mod manager;
+mod private;
 mod mcp;
 mod security;
 mod server;

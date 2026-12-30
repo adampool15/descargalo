@@ -58,6 +58,9 @@ pub struct Request {
     /// Nunca se escriben en claro: el historial solo guarda una copia cifrada.
     #[serde(skip_serializing)]
     pub cookies: Vec<Cookie>,
+    /// Va a la carpeta privada y no se muestra en la pantalla principal.
+    #[serde(default)]
+    pub private: bool,
 }
 
 impl Request {
@@ -128,6 +131,8 @@ pub struct Job {
     slot: Mutex<Option<Instant>>,
     /// Estaba en marcha o en cola cuando se cerró la aplicación.
     pub interrupted: AtomicBool,
+    /// Empieza como lo pidió la solicitud y puede cambiar después.
+    pub private: AtomicBool,
 }
 
 impl Job {
@@ -139,6 +144,7 @@ impl Job {
         } else {
             req.url.clone()
         };
+        let private = req.private;
         Arc::new(Job {
             id,
             req,
@@ -152,6 +158,7 @@ impl Job {
             by_type: AtomicBool::new(false),
             slot: Mutex::new(None),
             interrupted: AtomicBool::new(false),
+            private: AtomicBool::new(private),
         })
     }
     /// Frena a los hilos de una descarga para que, sumados, respeten el límite.

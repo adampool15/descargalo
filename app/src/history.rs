@@ -111,7 +111,7 @@ fn save_to(target: &std::path::Path, jobs: &[Arc<Job>], next: u64, remember: boo
                 let i = j.info.lock().unwrap();
                 Saved {
                     id: j.id,
-                    req: j.req.clone(),
+                    req: crate::job::Request { private: j.private.load(Ordering::SeqCst), ..j.req.clone() },
                     state: if j.state() == PAUSED && j.interrupted.load(Ordering::SeqCst) { QUEUED } else { j.state() },
                     done: j.done.load(Ordering::Relaxed),
                     total: j.total.load(Ordering::Relaxed),

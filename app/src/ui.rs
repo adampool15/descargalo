@@ -4,6 +4,7 @@ mod finish;
 mod help;
 mod list;
 mod options;
+mod private;
 mod settings;
 mod theme;
 mod windows;
@@ -67,6 +68,9 @@ struct App {
     batch: Option<String>,
     batch_format: usize,
     settings: bool,
+    private_view: bool,
+    pin_prompt: Option<String>,
+    new_pin: String,
     program: String,
     /// 0 nada, 1 suspender, 2 apagar. No se guarda: se elige cada vez.
     after: usize,
@@ -192,6 +196,9 @@ pub fn run(manager: Arc<Manager>, minimized: bool) -> eframe::Result<()> {
                 url: String::new(),
                 mode: 0,
                 tab: 0,
+                private_view: false,
+                pin_prompt: None,
+                new_pin: String::new(),
                 missing: crate::components::missing(),
                 checked: Instant::now(),
                 textures: HashMap::new(),
@@ -253,7 +260,7 @@ impl App {
                 if req.kind != "direct" && req.kind != "transcript" {
                     (req.start, req.end) = (start.clone(), end.clone());
                 }
-                if let Err(e) = self.manager.add(req) {
+                if let Err(e) = self.add_here(req) {
                     rejected.push(url.clone());
                     self.notice = e;
                     break;
@@ -295,7 +302,17 @@ impl eframe::App for App {
         egui::TopBottomPanel::bottom("bottom").frame(bar).show(ctx, |ui| self.footer(ui));
         let body = egui::Frame::none().fill(palette(ctx).bg).inner_margin(16.0);
         egui::CentralPanel::default().frame(body).show(ctx, |ui| {
-            let jobs = self.manager.jobs.lock().unwrap().clone();
+            let mut jobs = self.manager.jobs.lock().unwrap().clone();
+            jobs.retain(|j| j.private.load(Ordering::SeqCst) == self.private_view);
+            if self.private_view {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(t("Descargas privadas")).strong());
+                    if ui.button(t("Salir")).clicked() {
+                        self.show_private(false);
+                    }
+                    ui.label(RichText::new(t("Lo que agregues aquí se guarda en privado")).small().color(palette(ui.ctx()).muted));
+                });
+            }
             ui.horizontal(|ui| {
                 for (i, name) in TABS.iter().enumerate() {
                     let count = jobs.iter().filter(|j| matches_tab(i, j.state())).count();
@@ -348,6 +365,7 @@ impl eframe::App for App {
         self.playlist_window(ctx);
         self.batch_window(ctx);
         self.settings_window(ctx);
+        self.pin_window(ctx);
         self.help_window(ctx);
         self.incoming(ctx);
         self.extra_windows(ctx);
@@ -370,3 +388,11 @@ impl eframe::App for App {
     }
 }
 
+
+impl App {
+    /// Todo lo que se agrega desde la ventana hereda la vista en la que se está.
+    fn add_here(&self, mut req: Request) -> Result<u64, String> {
+        req.private = self.private_view;
+        self.manager.add(req)
+    }
+}

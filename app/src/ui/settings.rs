@@ -11,7 +11,7 @@ fn claude_code_command() -> String {
     format!("claude mcp add --scope user descargalo -- \"{exe}\" mcp")
 }
 
-fn note(ui: &mut egui::Ui, text: &str) {
+pub(super) fn note(ui: &mut egui::Ui, text: &str) {
     let color = palette(ui.ctx()).muted;
     ui.label(RichText::new(text).small().color(color));
 }
@@ -82,6 +82,7 @@ impl App {
             changed |= theme::checkbox(ui, self.tray.is_some(), &mut c.tray_close, text).changed();
         }
         changed |= theme::checkbox(ui, true, &mut c.auto_resume, t("Al abrir, seguir lo que se quedó a medias")).changed();
+        changed |= self.private_settings(ui, c);
         changed |= theme::checkbox(ui, true, &mut c.clipboard, t("Ofrecer descargar los enlaces que copie")).changed();
         changed |= theme::checkbox(ui, true, &mut c.auto_update, t("Actualizar yt-dlp automáticamente")).changed();
         ui.horizontal(|ui| {

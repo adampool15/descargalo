@@ -147,7 +147,7 @@ impl App {
         if download {
             let mut req = view.req.clone();
             req.kind = "direct".into();
-            match self.manager.add(req) {
+            match self.add_here(req) {
                 Ok(_) => self.tab = 0,
                 Err(e) => self.notice = e,
             }

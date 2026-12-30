@@ -87,7 +87,7 @@ pub fn agent_request(url: &str, quality: &str) -> Result<crate::job::Request, St
 
 /// Órdenes de agentes: solo ven y tocan lo que ellos mismos pidieron.
 fn agent(route: &str, data: &[u8], manager: &Arc<Manager>) -> (u16, String) {
-    let mine = |id: u64| manager.jobs.lock().unwrap().iter().any(|j| j.id == id && j.req.agent);
+    let mine = |id: u64| manager.jobs.lock().unwrap().iter().any(|j| j.id == id && j.req.agent && !j.private.load(std::sync::atomic::Ordering::SeqCst));
     match route {
         "/agent/add" => match serde_json::from_slice::<AgentAdd>(data) {
             Ok(a) if !a.enlaces.is_empty() && a.enlaces.len() <= 100 => {
@@ -126,7 +126,7 @@ const MAX_TEXT: usize = 100_000;
 fn transcript_text(manager: &Arc<Manager>, id: u64) -> Option<(String, bool)> {
     let path = {
         let jobs = manager.jobs.lock().unwrap();
-        let job = jobs.iter().find(|j| j.id == id && j.req.agent && j.req.kind == "transcript" && j.state() == crate::job::DONE)?;
+        let job = jobs.iter().find(|j| j.id == id && j.req.agent && !j.private.load(std::sync::atomic::Ordering::SeqCst) && j.req.kind == "transcript" && j.state() == crate::job::DONE)?;
         let path = job.info.lock().unwrap().path.clone();
         path?
     };
@@ -233,7 +233,7 @@ fn handle(mut req: Request, manager: &Arc<Manager>) {
             },
             "/open" => open_view(manager, &data),
             "/clear" => {
-                manager.clear_finished();
+                manager.clear_finished(false);
                 (200, "{}".into())
             }
             _ => error(404, "no existe"),

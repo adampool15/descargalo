@@ -36,6 +36,9 @@ pub struct Config {
     pub language: String,
     /// Ya se mostró la bienvenida.
     pub welcomed: bool,
+    pub private_folder: PathBuf,
+    /// "sal$huella" del PIN; vacío = las privadas solo se ocultan.
+    pub private_pin: String,
     /// Al abrir, seguir lo que se quedó a medias.
     pub auto_resume: bool,
     /// Versión de los valores por defecto ya aplicados.
@@ -45,7 +48,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
-        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "dark".into(), language: String::new(), welcomed: false, auto_resume: true, defaults: 0 }
+        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "dark".into(), language: String::new(), welcomed: false, private_folder: PathBuf::from(std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default()).join("Downloads").join("Descargalo Privado"), private_pin: String::new(), auto_resume: true, defaults: 0 }
     }
 }
 
@@ -112,6 +115,7 @@ fn expired_link_of(old: &Job, new: &Request) -> bool {
         && !new.referer.is_empty()
         && old.req.referer == new.referer
         && old.req.agent == new.agent
+        && old.private.load(Ordering::SeqCst) == new.private
         && old.req.sha256 == new.sha256
         && file(&old.req.url) == file(&new.url)
         && !old.info.lock().unwrap().chunks.is_empty()
@@ -177,7 +181,10 @@ impl Manager {
     }
 
     pub fn job_dir(&self, job: &Job) -> PathBuf {
-        let base = self.config.lock().unwrap().folder.clone();
+        let base = {
+            let c = self.config.lock().unwrap();
+            if job.private.load(Ordering::SeqCst) { c.private_folder.clone() } else { c.folder.clone() }
+        };
         if job.req.folder.trim().is_empty() {
             base
         } else {
@@ -195,8 +202,8 @@ impl Manager {
     }
 
     /// Quita del historial lo que ya no está en curso. No borra archivos terminados.
-    pub fn clear_finished(self: &Arc<Self>) {
-        let ids: Vec<u64> = self.jobs.lock().unwrap().iter().filter(|j| matches!(j.state(), DONE | FAILED | CANCELLED)).map(|j| j.id).collect();
+    pub fn clear_finished(self: &Arc<Self>, private: bool) {
+        let ids: Vec<u64> = self.jobs.lock().unwrap().iter().filter(|j| matches!(j.state(), DONE | FAILED | CANCELLED) && j.private.load(Ordering::SeqCst) == private).map(|j| j.id).collect();
         for id in ids {
             self.remove(id);
         }
@@ -218,6 +225,8 @@ impl Manager {
             _ => return Err("Solicitud no válida".into()),
         }
         let mut req = req;
+        // Solo la persona decide qué es privado: ni un agente ni la vigilancia.
+        req.private &= !req.agent && !req.public_only;
         if !req.sha256.is_empty() && !(req.kind == "direct" && crate::batch::is_sha256(&req.sha256)) {
             return Err("La huella SHA-256 solo se comprueba en archivos directos y tiene 64 caracteres".into());
         }
@@ -252,7 +261,7 @@ impl Manager {
         let job = {
             // Un doble clic o una orden repetida, aunque lleguen a la vez, no crean otra copia.
             let mut jobs = self.jobs.lock().unwrap();
-            if let Some(j) = jobs.iter().find(|j| unique && matches!(j.state(), RUNNING | QUEUED) && j.req.same_download(&req)) {
+            if let Some(j) = jobs.iter().find(|j| unique && matches!(j.state(), RUNNING | QUEUED) && j.req.same_download(&req) && j.private.load(Ordering::SeqCst) == req.private) {
                 return j.id;
             }
             let job = Job::new(self.next_id.fetch_add(1, Ordering::SeqCst), req);
@@ -443,7 +452,7 @@ impl Manager {
 
     /// Resumen para la extensión.
     pub fn status(&self) -> serde_json::Value {
-        self.status_where(|_| true)
+        self.status_where(|j| !j.private.load(Ordering::SeqCst))
     }
 
     /// Resumen de las descargas recientes que cumplen `wanted`: primero se filtra y después se recorta.

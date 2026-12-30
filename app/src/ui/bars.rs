@@ -44,7 +44,7 @@ impl App {
                     } else if req.kind == "direct" {
                         req.kind = "video".into();
                     }
-                    if let Err(e) = self.manager.add(req) {
+                    if let Err(e) = self.add_here(req) {
                         self.notice = e;
                     }
                     self.offer = None;
@@ -128,6 +128,10 @@ impl App {
                                 self.extra.convert = Some(p);
                             }
                         }
+                    }
+                    if ui.button(t("Descargas privadas")).on_hover_text(t("Lo que no quieres en la pantalla principal")).clicked() {
+                        self.open_private();
+                        ui.close_menu();
                     }
                     if ui.button(t("Vigilar páginas")).on_hover_text(t("Vigilar un hilo de foro y bajar lo nuevo")).clicked() {
                         self.open_watches("");
