@@ -32,6 +32,8 @@ pub struct Config {
     pub phone: bool,
     /// "system" | "light" | "dark"
     pub theme: String,
+    /// "es" | "en" | "" (el del sistema)
+    pub language: String,
     /// Ya se mostró la bienvenida.
     pub welcomed: bool,
 }
@@ -39,7 +41,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
-        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "system".into(), welcomed: false }
+        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "system".into(), language: String::new(), welcomed: false }
     }
 }
 

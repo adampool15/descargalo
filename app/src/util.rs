@@ -1,3 +1,4 @@
+use crate::i18n::{t, tf};
 use std::path::{Path, PathBuf};
 
 /// Convierte un título cualquiera en un nombre de archivo válido en Windows.
@@ -151,22 +152,22 @@ pub fn duration(secs: f64) -> String {
 /// "Video · 1080p", "MP3", "Imagen"...
 pub fn quality_label(kind: &str, quality: &str, height: Option<u32>, name: &str) -> String {
     if kind == "convert" {
-        return format!("Convertir a {}", quality.to_uppercase());
+        return tf("Convertir a {}", &[&quality.to_uppercase()]);
     }
     let ext = std::path::Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_uppercase();
     match kind {
         "audio" if quality == "mp3" => "MP3".into(),
         "audio" if !quality.is_empty() => quality.to_uppercase(),
-        "audio" => "Audio original".into(),
-        "transcript" => "Transcripción".into(),
-        "text" => "Texto".into(),
+        "audio" => t("Audio original").into(),
+        "transcript" => t("Transcripción").into(),
+        "text" => t("Texto").into(),
         "video" => match height.map(|h| h.to_string()).or_else(|| (!quality.is_empty()).then(|| quality.to_string())) {
             Some(h) => format!("Video {h}p"),
-            None => "Video, mejor calidad".into(),
+            None => t("Video, mejor calidad").into(),
         },
-        _ if ["JPG", "JPEG", "PNG", "WEBP", "GIF", "AVIF", "SVG"].contains(&ext.as_str()) => format!("Imagen {ext}"),
-        _ if !ext.is_empty() && ext.len() <= 5 => format!("Archivo {ext}"),
-        _ => "Archivo".into(),
+        _ if ["JPG", "JPEG", "PNG", "WEBP", "GIF", "AVIF", "SVG"].contains(&ext.as_str()) => tf("Imagen {}", &[&ext]),
+        _ if !ext.is_empty() && ext.len() <= 5 => tf("Archivo {}", &[&ext]),
+        _ => t("Archivo").into(),
     }
 }
 

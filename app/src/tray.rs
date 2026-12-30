@@ -1,4 +1,6 @@
 //! Icono en la bandeja (Windows) o en la barra de menús (macOS).
+#[cfg(any(windows, target_os = "macos"))]
+use crate::i18n::t;
 use crate::manager::Manager;
 use std::sync::Arc;
 
@@ -59,10 +61,10 @@ mod os {
             }
         }
         let menu = Menu::new();
-        let open = MenuItem::new("Abrir Descárgalo", true, None);
-        let pause = MenuItem::new("Pausar todo", true, None);
-        let resume = MenuItem::new("Reanudar todo", true, None);
-        let quit = MenuItem::new("Salir", true, None);
+        let open = MenuItem::new(t("Abrir Descárgalo"), true, None);
+        let pause = MenuItem::new(t("Pausar todo"), true, None);
+        let resume = MenuItem::new(t("Reanudar todo"), true, None);
+        let quit = MenuItem::new(t("Salir"), true, None);
         menu.append_items(&[&open, &PredefinedMenuItem::separator(), &pause, &resume, &PredefinedMenuItem::separator(), &quit]).ok()?;
         let ids = [open.id().clone(), pause.id().clone(), resume.id().clone(), quit.id().clone()];
         let ctx = cc.egui_ctx.clone();

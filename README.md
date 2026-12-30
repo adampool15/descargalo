@@ -9,7 +9,7 @@
 Aplicación en Rust para Windows y macOS, con extensión para Brave y Chrome.
 Sin anuncios, sin cuentas y sin telemetría.
 
-![Versión](https://img.shields.io/badge/versión-1.8.0-4f46e5)
+![Versión](https://img.shields.io/badge/versión-1.9.0-4f46e5)
 ![Plataforma](https://img.shields.io/badge/Windows%2010%2F11-·%20macOS%2011%2B-0ea5e9)
 [![Compilación](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml/badge.svg)](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml)
 ![Rust](https://img.shields.io/badge/Rust-egui-dea584)
@@ -174,3 +174,8 @@ Descarga solo contenido propio, libre o para el que tengas permiso. Respeta los 
 Usa [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org), [Deno](https://deno.com) y [egui](https://github.com/emilk/egui). Cada uno tiene su propia licencia.
 
 Creado por **Diego Sánchez (Diesan)** · [diesan.pages.dev](https://diesan.pages.dev). Desde la 1.7.0 se publica con licencia [GPL-3.0](LICENSE): puedes usarlo y modificarlo, y si distribuyes una versión modificada debes publicar su código con la misma licencia. Las versiones hasta la 1.6.0 siguen siendo MIT.
+
+## Documentación técnica
+
+- [Arquitectura, proceso de descarga y modelo entidad relación](docs/ARQUITECTURA.md)
+- [Plan de corrección de las auditorías](docs/PLAN-1.9.md)

@@ -1,4 +1,5 @@
 //! Ajustes, agrupados por tema en pestañas.
+use crate::i18n::t;
 use super::*;
 
 const SECTIONS: [&str; 5] = ["General", "Descargas", "Agentes de IA", "Teléfono", "Acerca de"];
@@ -24,11 +25,11 @@ impl App {
         let before = self.manager.config.lock().unwrap().clone();
         let mut c = before.clone();
         let mut changed = false;
-        egui::Window::new("Ajustes").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).open(&mut open).show(ctx, |ui| {
+        egui::Window::new(t("Ajustes")).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).open(&mut open).show(ctx, |ui| {
             ui.set_width(520.0);
             ui.horizontal(|ui| {
                 for (i, name) in SECTIONS.iter().enumerate() {
-                    ui.selectable_value(&mut self.section, i, *name);
+                    ui.selectable_value(&mut self.section, i, t(name));
                 }
             });
             ui.separator();
@@ -62,23 +63,32 @@ impl App {
     fn general(&mut self, ui: &mut egui::Ui, c: &mut crate::manager::Config) -> bool {
         let mut changed = false;
         ui.horizontal(|ui| {
-            ui.label("Apariencia");
-            for (value, name) in [("system", "Como el sistema"), ("light", "Claro"), ("dark", "Oscuro")] {
+            ui.label(t("Apariencia"));
+            for (value, name) in [("system", t("Como el sistema")), ("light", t("Claro")), ("dark", t("Oscuro"))] {
                 changed |= ui.selectable_value(&mut c.theme, value.to_string(), name).changed();
             }
         });
+        ui.horizontal(|ui| {
+            ui.label(t("Idioma"));
+            for (value, name) in [("", t("Automático")), ("es", "Español"), ("en", "English")] {
+                if ui.selectable_value(&mut c.language, value.to_string(), name).changed() {
+                    crate::i18n::set(value);
+                    changed = true;
+                }
+            }
+        });
         if cfg!(any(windows, target_os = "macos")) {
-            let text = if cfg!(windows) { "Al cerrar, seguir en la bandeja" } else { "Al cerrar, minimizar (icono en la barra de menús)" };
+            let text = if cfg!(windows) { t("Al cerrar, seguir en la bandeja") } else { t("Al cerrar, minimizar (icono en la barra de menús)") };
             changed |= theme::checkbox(ui, self.tray.is_some(), &mut c.tray_close, text).changed();
         }
-        changed |= theme::checkbox(ui, true, &mut c.clipboard, "Ofrecer descargar los enlaces que copie").changed();
-        changed |= theme::checkbox(ui, true, &mut c.auto_update, "Actualizar yt-dlp automáticamente").changed();
+        changed |= theme::checkbox(ui, true, &mut c.clipboard, t("Ofrecer descargar los enlaces que copie")).changed();
+        changed |= theme::checkbox(ui, true, &mut c.auto_update, t("Actualizar yt-dlp automáticamente")).changed();
         ui.horizontal(|ui| {
             let (running, message) = {
                 let u = self.manager.updater.lock().unwrap();
                 (u.running, u.message.clone())
             };
-            if ui.add_enabled(!running, egui::Button::new("Actualizar ahora")).clicked() {
+            if ui.add_enabled(!running, egui::Button::new(t("Actualizar ahora"))).clicked() {
                 crate::update::start(self.manager.clone());
             }
             note(ui, &message);
@@ -87,37 +97,37 @@ impl App {
     }
 
     fn agents(&mut self, ui: &mut egui::Ui, c: &mut crate::manager::Config) -> bool {
-        let changed = theme::checkbox(ui, true, &mut c.agents, "Permitir agentes de IA (MCP)").changed();
-        note(ui, "Funciona con tu plan de Claude: la app de escritorio de Claude o Claude Code usan Descárgalo como herramienta. No hace falta clave de API.");
-        note(ui, "Solo pueden pedir descargas de Internet, ver las suyas, leer sus transcripciones y cancelarlas. No borran ni abren tus archivos.");
+        let changed = theme::checkbox(ui, true, &mut c.agents, t("Permitir agentes de IA (MCP)")).changed();
+        note(ui, t("Funciona con tu plan de Claude: la app de escritorio de Claude o Claude Code usan Descárgalo como herramienta. No hace falta clave de API."));
+        note(ui, t("Solo pueden pedir descargas de Internet, ver las suyas, leer sus transcripciones y cancelarlas. No borran ni abren tus archivos."));
         if !c.agents {
             return changed;
         }
         ui.add_space(8.0);
-        ui.label(RichText::new("App de escritorio de Claude").strong());
-        note(ui, "Ajustes > Desarrollador > Editar configuración. Pega esto, guarda y reinicia Claude.");
-        if ui.button("Copiar configuración").clicked() {
+        ui.label(RichText::new(t("App de escritorio de Claude")).strong());
+        note(ui, t("Ajustes > Desarrollador > Editar configuración. Pega esto, guarda y reinicia Claude."));
+        if ui.button(t("Copiar configuración")).clicked() {
             ui.ctx().copy_text(mcp_config());
         }
         ui.add_space(8.0);
         ui.label(RichText::new("Claude Code").strong());
-        note(ui, "Ejecuta una vez en la terminal:");
-        if ui.button("Copiar orden").clicked() {
+        note(ui, t("Ejecuta una vez en la terminal:"));
+        if ui.button(t("Copiar orden")).clicked() {
             ui.ctx().copy_text(claude_code_command());
         }
         ui.add_space(8.0);
-        note(ui, "Después pide, por ejemplo: \"Baja la transcripción de este video y resúmela\".");
-        ui.hyperlink_to("Guía completa", format!("{REPOSITORY}/blob/main/docs/MCP.md"));
+        note(ui, t("Después pide, por ejemplo: \"Baja la transcripción de este video y resúmela\"."));
+        ui.hyperlink_to(t("Guía completa"), format!("{REPOSITORY}/blob/main/docs/MCP.md"));
         changed
     }
 
     fn about(&mut self, ui: &mut egui::Ui) {
         ui.label(RichText::new(format!("Descárgalo {}", env!("CARGO_PKG_VERSION"))).strong());
-        note(ui, "Hecho por Diego Sánchez (Diesan). Software libre con licencia GPL-3.0.");
-        note(ui, "Descarga solo contenido propio o con permiso. No descarga contenido protegido con DRM.");
-        ui.hyperlink_to("Código fuente", REPOSITORY);
+        note(ui, t("Hecho por Diego Sánchez (Diesan). Software libre con licencia GPL-3.0."));
+        note(ui, t("Descarga solo contenido propio o con permiso. No descarga contenido protegido con DRM."));
+        ui.hyperlink_to(t("Código fuente"), REPOSITORY);
         ui.hyperlink_to("diesan.pages.dev", "https://diesan.pages.dev");
-        if ui.button("Ver la guía de inicio").clicked() {
+        if ui.button(t("Ver la guía de inicio")).clicked() {
             self.help = true;
         }
     }
@@ -126,18 +136,18 @@ impl App {
 fn downloads(ui: &mut egui::Ui, c: &mut crate::manager::Config) -> bool {
     let mut changed = false;
     egui::Grid::new("ajustes").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
-        ui.label("Conexiones por archivo");
+        ui.label(t("Conexiones por archivo"));
         changed |= ui.add(egui::DragValue::new(&mut c.connections).range(1..=16)).changed();
         ui.end_row();
-        ui.label("Límite por descarga").on_hover_text("0 = sin límite. Se aplica a las que empiecen o se reanuden");
+        ui.label(t("Límite por descarga")).on_hover_text("0 = sin límite. Se aplica a las que empiecen o se reanuden");
         changed |= ui.add(egui::DragValue::new(&mut c.speed_limit).range(0..=1_000_000).speed(50).suffix(" KB/s")).changed();
         ui.end_row();
         ui.label("Proxy");
-        changed |= ui.add(egui::TextEdit::singleline(&mut c.proxy).hint_text("sin proxy").desired_width(260.0)).on_hover_text("http://host:8080 o socks5://host:1080").changed();
+        changed |= ui.add(egui::TextEdit::singleline(&mut c.proxy).hint_text(t("sin proxy")).desired_width(260.0)).on_hover_text("http://host:8080 o socks5://host:1080").changed();
         ui.end_row();
     });
-    changed |= theme::checkbox(ui, true, &mut c.by_type, "Separar en carpetas por tipo").changed();
-    changed |= theme::checkbox(ui, true, &mut c.remember_session, "Recordar cifrada la sesión de lo que falta terminar").changed();
-    note(ui, "Permite continuar descargas que piden iniciar sesión después de reiniciar.");
+    changed |= theme::checkbox(ui, true, &mut c.by_type, t("Separar en carpetas por tipo")).changed();
+    changed |= theme::checkbox(ui, true, &mut c.remember_session, t("Recordar cifrada la sesión de lo que falta terminar")).changed();
+    note(ui, t("Permite continuar descargas que piden iniciar sesión después de reiniciar."));
     changed
 }

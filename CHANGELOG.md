@@ -1,5 +1,16 @@
 # Cambios
 
+## 1.9.0
+- Inglés en la aplicación, la extensión y la página del teléfono. Sigue el idioma del sistema o se elige en los ajustes.
+- Menos controles a la vista: la cola, las herramientas y las acciones masivas van en menús, y el panel de la extensión pliega lo ocasional.
+- Las descargas del navegador solo se traspasan cuando la aplicación ya está recibiendo datos.
+- El apagado o la suspensión programados se anulan si algo queda pausado, fallido o cancelado.
+- Windows: corregidos los selectores de archivo y de carpeta.
+- Reanudar exige la misma versión del archivo; si el servidor no la identifica, se empieza de nuevo.
+- Dos descargas con el mismo nombre ya no se pisan.
+- Seguridad: la dirección completa de la página ya no se envía a otros sitios, cada elemento de un lote recibe solo sus cookies y la captura se detiene si cambia la página.
+- Un historial o una configuración dañados se guardan como `.corrupto` en lugar de sobrescribirse.
+
 ## 1.8.0
 - Instalar ya no abre una ventana de comandos ni el Bloc de notas. La guía y los componentes están dentro de la aplicación.
 - Nuevo icono y logo.

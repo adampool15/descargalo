@@ -12,6 +12,8 @@ Fuentes: auditoría técnica (S01 a S13, R01 a R08, C01 a C10) y de experiencia 
 | 4 | Interfaz menos densa y código dividido | U03, U13, U15, U20, contraste | Capturas |
 | 5 | Inglés | Pedido del autor | Prueba de textos sin traducir |
 
+Estado: hechos los puntos 1 a 5. R07 queda parcial (un hilo vigilado aún marca como visto antes de saber si bajó) y S11 también (falta carpeta temporal privada). Los mensajes de error del motor siguen solo en español.
+
 ## Siguiente entrega (no entra en la 1.9.0)
 
 | Qué | Hallazgos | Por qué espera |

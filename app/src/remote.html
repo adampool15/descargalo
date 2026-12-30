@@ -84,6 +84,7 @@ async function call(action, extra = {}) {
   if (!res.ok) throw new Error(data.error);
   return data;
 }
+const WORDS = {};
 const NAMES = { queued: "En cola", running: "Descargando", paused: "Pausado", done: "Completado", failed: "Error", cancelled: "Cancelado" };
 async function refresh() {
   try {
@@ -100,7 +101,7 @@ async function refresh() {
       li.append(name, bar, info, document.createElement("br"));
       const button = (text, action) => {
         const b = document.createElement("button");
-        b.textContent = text;
+        b.textContent = WORDS[text] || text;
         b.onclick = () => call(action, { id: j.id }).then(refresh).catch(show);
         li.append(b, " ");
       };
@@ -125,4 +126,16 @@ $("add").onsubmit = async (e) => {
 for (const id of ["pauseAll", "resumeAll"]) $(id).onclick = () => call(id).then(refresh).catch(show);
 refresh();
 setInterval(() => document.hidden || refresh(), 2000);
+
+// Inglés cuando el teléfono no está en español.
+if (!(navigator.language || "es").startsWith("es")) {
+  const EN = { "Pega un enlace": "Paste a link", "Enlace para descargar": "Link to download", "Descargar": "Download", "Pausar todo": "Pause all", "Reanudar todo": "Resume all",
+    "Conexión sin cifrar: úsalo solo en tu propia red.": "Unencrypted connection: use it only on your own network." };
+  document.documentElement.lang = "en";
+  for (const e of document.querySelectorAll("button, small")) e.textContent = EN[e.textContent] || e.textContent;
+  $("url").placeholder = EN["Pega un enlace"];
+  $("url").setAttribute("aria-label", EN["Enlace para descargar"]);
+  Object.assign(NAMES, { queued: "Queued", running: "Downloading", paused: "Paused", done: "Done", failed: "Failed", cancelled: "Cancelled" });
+  Object.assign(WORDS, { Pausar: "Pause", Reanudar: "Resume", Cancelar: "Cancel" });
+}
 </script>

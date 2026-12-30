@@ -1,4 +1,5 @@
 //! Panel de opciones: analizar el enlace, recortar con la barra, idiomas y extras.
+use crate::i18n::{t, tf};
 use super::*;
 use crate::util::parse_time;
 use serde_json::Value;
@@ -87,7 +88,7 @@ fn range_slider(ui: &mut egui::Ui, from: &mut f64, to: &mut f64, max: f64) -> bo
     ui.painter().rect_filled(line(track.left(), track.right()), 3.0, p.field);
     ui.painter().rect_filled(line(x(*from), x(*to)), 3.0, p.accent);
     let mut changed = false;
-    for (i, label) in ["Inicio del recorte", "Final del recorte"].into_iter().enumerate() {
+    for (i, label) in [t("Inicio del recorte"), t("Final del recorte")].into_iter().enumerate() {
         let value = if i == 0 { *from } else { *to };
         let center = egui::pos2(x(value), rect.center().y);
         let response = ui.interact(egui::Rect::from_center_size(center, vec2(22.0, 26.0)), ui.id().with(("cut", i)), egui::Sense::click_and_drag());
@@ -121,16 +122,16 @@ fn range_slider(ui: &mut egui::Ui, from: &mut f64, to: &mut f64, max: f64) -> bo
 fn language_name(code: &str) -> String {
     let base = code.split('-').next().unwrap_or(code);
     let name = match base {
-        "es" => "Español",
-        "en" => "Inglés",
-        "pt" => "Portugués",
-        "fr" => "Francés",
-        "de" => "Alemán",
-        "it" => "Italiano",
-        "ja" => "Japonés",
-        "ko" => "Coreano",
-        "zh" => "Chino",
-        "ru" => "Ruso",
+        "es" => t("Español"),
+        "en" => t("Inglés"),
+        "pt" => t("Portugués"),
+        "fr" => t("Francés"),
+        "de" => t("Alemán"),
+        "it" => t("Italiano"),
+        "ja" => t("Japonés"),
+        "ko" => t("Coreano"),
+        "zh" => t("Chino"),
+        "ru" => t("Ruso"),
         _ => return code.to_string(),
     };
     if base == code {
@@ -162,8 +163,8 @@ impl App {
         self.opts.follow(&first);
         let p = palette(ui.ctx());
         ui.horizontal(|ui| {
-            let title = if self.opts.open { "Opciones ⏶" } else { "Opciones ⏷" };
-            if ui.button(title).on_hover_text("Calidad, recorte, subtítulos, idioma y más").clicked() {
+            let title = if self.opts.open { t("Opciones ⏶") } else { t("Opciones ⏷") };
+            if ui.button(title).on_hover_text(t("Calidad, recorte, subtítulos, idioma y más")).clicked() {
                 self.opts.open = !self.opts.open;
             }
             let summary = self.summary();
@@ -171,10 +172,10 @@ impl App {
                 ui.label(RichText::new(summary).small().color(p.muted));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(!first.is_empty(), egui::Button::new("Ver lista de reproducción")).clicked() {
+                if ui.add_enabled(!first.is_empty(), egui::Button::new(t("Ver lista de reproducción"))).clicked() {
                     self.open_playlist(ui.ctx());
                 }
-                if extra::is_zip(&first) && ui.button("Ver contenido del ZIP").clicked() {
+                if extra::is_zip(&first) && ui.button(t("Ver contenido del ZIP")).clicked() {
                     self.open_zip(ui.ctx(), Request { url: first.clone(), ..Default::default() });
                 }
             });
@@ -202,13 +203,13 @@ impl App {
             n => on.push(format!("{n} fragmentos")),
         }
         if o.subs {
-            on.push(format!("subtítulos {}", o.languages));
+            on.push(tf("subtítulos {}", &[&o.languages]));
         }
         if !o.audio_lang.is_empty() {
             on.push(format!("audio {}", o.audio_lang));
         }
         if o.sponsorblock {
-            on.push("sin patrocinios".into());
+            on.push(t("sin patrocinios").into());
         }
         if o.thumbnail {
             on.push("miniatura".into());
@@ -227,14 +228,14 @@ impl App {
         let mut duration_secs = None;
         let (mut audio, mut subtitles) = (Vec::new(), Vec::new());
         ui.horizontal(|ui| {
-            analyze = ui.add_enabled(!first.is_empty(), primary("Analizar enlace")).on_hover_text("Lee duración e idiomas sin descargar").clicked();
+            analyze = ui.add_enabled(!first.is_empty(), primary(t("Analizar enlace"))).on_hover_text(t("Lee duración e idiomas sin descargar")).clicked();
             match self.opts.analysis.as_ref().map(|a| &a.info) {
                 None => {
-                    ui.label(RichText::new("Pega un enlace de video y analízalo para recortar con la barra y elegir idiomas.").small().color(p.muted));
+                    ui.label(RichText::new(t("Pega un enlace de video y analízalo para recortar con la barra y elegir idiomas.")).small().color(p.muted));
                 }
                 Some(None) => {
                     ui.spinner();
-                    ui.label("Leyendo el video...");
+                    ui.label(t("Leyendo el video..."));
                 }
                 Some(Some(Err(e))) => {
                     ui.colored_label(p.danger, e);
@@ -261,7 +262,7 @@ impl App {
         let o = &mut self.opts;
 
         ui.separator();
-        ui.label(RichText::new("Recorte").strong());
+        ui.label(RichText::new(t("Recorte")).strong());
         if let Some(max) = duration_secs {
             let mut from = parse_time(&o.start).unwrap_or(0.0).min(max);
             let mut to = parse_time(&o.end).unwrap_or(max).min(max);
@@ -271,12 +272,12 @@ impl App {
             }
         }
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Desde").color(p.muted));
+            ui.label(RichText::new(t("Desde")).color(p.muted));
             ui.add(egui::TextEdit::singleline(&mut o.start).hint_text("0:00").desired_width(70.0));
             ui.label(RichText::new("hasta").color(p.muted));
             ui.add(egui::TextEdit::singleline(&mut o.end).hint_text("final").desired_width(70.0));
             let written = !o.start.is_empty() || !o.end.is_empty();
-            if ui.add_enabled(written, egui::Button::new("Apartar y marcar otro")).on_hover_text("Cada fragmento se descarga como un archivo").clicked() && crate::util::section(&o.start, &o.end).is_ok() {
+            if ui.add_enabled(written, egui::Button::new(t("Apartar y marcar otro"))).on_hover_text(t("Cada fragmento se descarga como un archivo")).clicked() && crate::util::section(&o.start, &o.end).is_ok() {
                 o.fragments.push((std::mem::take(&mut o.start), std::mem::take(&mut o.end)));
             }
         });
@@ -286,7 +287,7 @@ impl App {
                 for (i, (a, b)) in o.fragments.iter().enumerate() {
                     let a = if a.is_empty() { "0:00" } else { a };
                     let b = if b.is_empty() { "final" } else { b };
-                    if ui.button(format!("{a} a {b}  ✕")).on_hover_text("Quitar este fragmento").clicked() {
+                    if ui.button(format!("{a} a {b}  ✕")).on_hover_text(t("Quitar este fragmento")).clicked() {
                         remove = Some(i);
                     }
                 }
@@ -298,14 +299,14 @@ impl App {
 
         ui.separator();
         ui.horizontal(|ui| {
-            theme::checkbox(ui, true, &mut o.subs, "Subtítulos");
-            ui.add(egui::TextEdit::singleline(&mut o.languages).desired_width(90.0)).on_hover_text("Idiomas separados por comas, en orden de preferencia. También se usan para la transcripción");
-            theme::checkbox(ui, o.subs, &mut o.embed_subs, "Dentro del video");
+            theme::checkbox(ui, true, &mut o.subs, t("Subtítulos"));
+            ui.add(egui::TextEdit::singleline(&mut o.languages).desired_width(90.0)).on_hover_text(t("Idiomas separados por comas, en orden de preferencia. También se usan para la transcripción"));
+            theme::checkbox(ui, o.subs, &mut o.embed_subs, t("Dentro del video"));
         });
         if !subtitles.is_empty() {
             let mut chosen: Vec<String> = o.languages.split(',').map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect();
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Disponibles").small().color(p.muted));
+                ui.label(RichText::new(t("Disponibles")).small().color(p.muted));
                 for code in subtitles.iter().take(30) {
                     let on = chosen.contains(code);
                     if ui.selectable_label(on, language_name(code)).clicked() {
@@ -322,7 +323,7 @@ impl App {
         }
         if audio.len() > 1 {
             ui.horizontal(|ui| {
-                ui.label("Idioma del audio");
+                ui.label(t("Idioma del audio"));
                 let shown = if o.audio_lang.is_empty() { "El original".to_string() } else { language_name(&o.audio_lang) };
                 egui::ComboBox::from_id_salt("audio-lang").selected_text(shown).show_ui(ui, |ui| {
                     ui.selectable_value(&mut o.audio_lang, String::new(), "El original");
@@ -333,8 +334,8 @@ impl App {
             });
         }
         ui.horizontal(|ui| {
-            theme::checkbox(ui, true, &mut o.thumbnail, "Guardar miniatura");
-            theme::checkbox(ui, true, &mut o.sponsorblock, "Quitar patrocinios (YouTube)").on_hover_text("Usa la base comunitaria SponsorBlock: se le consulta por el video");
+            theme::checkbox(ui, true, &mut o.thumbnail, t("Guardar miniatura"));
+            theme::checkbox(ui, true, &mut o.sponsorblock, t("Quitar patrocinios (YouTube)")).on_hover_text(t("Usa la base comunitaria SponsorBlock: se le consulta por el video"));
         });
     }
 }

@@ -1,4 +1,5 @@
 //! Ventanas de ZIP, hilos vigilados, conversión y control desde el teléfono.
+use crate::i18n::{t, tf};
 use super::*;
 use crate::zip::Listing;
 use std::path::PathBuf;
@@ -41,7 +42,7 @@ fn qr(ui: &mut egui::Ui, text: &str) {
     let cell = 4.0;
     let quiet = 4.0 * cell;
     let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(width as f32 * cell + 2.0 * quiet), egui::Sense::hover());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, "Código QR para conectar el teléfono"));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, t("Código QR para conectar el teléfono")));
     ui.painter().rect_filled(rect, Rounding::same(8.0), Color32::WHITE);
     for (i, color) in code.to_colors().iter().enumerate() {
         if *color == qrcode::Color::Dark {
@@ -94,7 +95,7 @@ impl App {
         if self.batch.is_none() {
             if let Some(path) = ctx.input(|i| i.raw.dropped_files.first().and_then(|f| f.path.clone())) {
                 if crate::convert::targets(&path).is_empty() {
-                    self.notice = "Ese tipo de archivo no se puede convertir".into();
+                    self.notice = t("Ese tipo de archivo no se puede convertir").into();
                 } else {
                     self.extra.convert = Some(path);
                 }
@@ -115,13 +116,13 @@ impl App {
         }
         let mut open = true;
         let mut download = false;
-        window("Contenido del ZIP").open(&mut open).show(ctx, |ui| {
+        window(t("Contenido del ZIP")).open(&mut open).show(ctx, |ui| {
             ui.set_width(560.0);
             match &view.listing {
                 None => {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label("Leyendo el índice, sin bajar el archivo...");
+                        ui.label(t("Leyendo el índice, sin bajar el archivo..."));
                     });
                 }
                 Some(Err(e)) => {
@@ -129,17 +130,17 @@ impl App {
                 }
                 Some(Ok(list)) => {
                     let total: u64 = list.entries.iter().map(|e| e.size).sum();
-                    ui.label(format!("{} elementos  ·  {} comprimido  ·  {} al extraer", list.entries.len(), human(list.archive as f64), human(total as f64)));
-                    ui.add(egui::TextEdit::singleline(&mut view.filter).hint_text("Buscar por nombre").desired_width(f32::INFINITY));
+                    ui.label(tf("{} elementos  ·  {} comprimido  ·  {} al extraer", &[&list.entries.len(), &human(list.archive as f64), &human(total as f64)]));
+                    ui.add(egui::TextEdit::singleline(&mut view.filter).hint_text(t("Buscar por nombre")).desired_width(f32::INFINITY));
                     let wanted = view.filter.to_lowercase();
                     let shown: Vec<_> = list.entries.iter().filter(|e| wanted.is_empty() || e.name.to_lowercase().contains(&wanted)).collect();
                     egui::ScrollArea::vertical().max_height(300.0).auto_shrink([false, true]).show_rows(ui, 18.0, shown.len(), |ui, range| {
                         for e in &shown[range] {
-                            let lock = if e.encrypted { "  ·  con clave" } else { "" };
+                            let lock = if e.encrypted { t("  ·  con clave") } else { "" };
                             ui.add(egui::Label::new(RichText::new(format!("{}   {}{lock}", e.name, human(e.size as f64))).small()).truncate()).on_hover_text(&e.name);
                         }
                     });
-                    download = ui.add(primary("Descargar el ZIP")).clicked();
+                    download = ui.add(primary(t("Descargar el ZIP"))).clicked();
                 }
             }
         });
@@ -159,22 +160,22 @@ impl App {
         let Some(mut form) = self.extra.watches.take() else { return };
         let mut open = true;
         let list = self.manager.watches.lock().unwrap().clone();
-        window("Hilos vigilados").open(&mut open).show(ctx, |ui| {
+        window(t("Hilos vigilados")).open(&mut open).show(ctx, |ui| {
             ui.set_width(560.0);
-            ui.label(RichText::new("Revisa un hilo de foro o una página y baja las imágenes, videos y archivos que aparezcan. Solo mientras Descárgalo esté abierto.").small().color(palette(ui.ctx()).muted));
+            ui.label(RichText::new(t("Revisa un hilo de foro o una página y baja las imágenes, videos y archivos que aparezcan. Solo mientras Descárgalo esté abierto.")).small().color(palette(ui.ctx()).muted));
             egui::Grid::new("hilo").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                ui.label("Dirección");
+                ui.label(t("Dirección"));
                 ui.add(egui::TextEdit::singleline(&mut form.url).hint_text("https://...").desired_width(400.0));
                 ui.end_row();
-                ui.label("Nombre de carpeta");
+                ui.label(t("Nombre de carpeta"));
                 ui.add(egui::TextEdit::singleline(&mut form.name).hint_text("opcional").desired_width(240.0));
                 ui.end_row();
-                ui.label("Revisar cada");
+                ui.label(t("Revisar cada"));
                 ui.add(egui::DragValue::new(&mut form.minutes).range(crate::watch::MIN_MINUTES..=1440).suffix(" min"));
                 ui.end_row();
             });
-            theme::checkbox(ui, true, &mut form.only_new, "Solo lo que se publique desde ahora");
-            if ui.add_enabled(!form.url.trim().is_empty(), primary("Vigilar")).clicked() {
+            theme::checkbox(ui, true, &mut form.only_new, t("Solo lo que se publique desde ahora"));
+            if ui.add_enabled(!form.url.trim().is_empty(), primary(t("Vigilar"))).clicked() {
                 match self.manager.add_watch(&form.url, &form.name, form.minutes, form.only_new) {
                     Ok(()) => {
                         form.url.clear();
@@ -189,19 +190,19 @@ impl App {
             }
             ui.separator();
             if list.is_empty() {
-                ui.label(RichText::new("Todavía no vigilas ningún hilo.").color(palette(ui.ctx()).muted));
+                ui.label(RichText::new(t("Todavía no vigilas ningún hilo.")).color(palette(ui.ctx()).muted));
             }
             egui::ScrollArea::vertical().max_height(220.0).auto_shrink([false, true]).show(ui, |ui| {
                 for w in &list {
                     ui.horizontal(|ui| {
-                        let state = if w.active { "Activo" } else { "Detenido" };
+                        let state = if w.active { t("Activo") } else { t("Detenido") };
                         ui.label(RichText::new(&w.name).strong()).on_hover_text(&w.url);
-                        ui.label(RichText::new(format!("{state}  ·  cada {} min", w.minutes)).small().color(palette(ui.ctx()).muted));
+                        ui.label(RichText::new(tf("{}  ·  cada {} min", &[&state, &w.minutes])).small().color(palette(ui.ctx()).muted));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button("Quitar").clicked() {
+                            if ui.button(t("Quitar")).clicked() {
                                 self.manager.remove_watch(&w.url);
                             }
-                            if ui.button(if w.active { "Detener" } else { "Activar" }).clicked() {
+                            if ui.button(if w.active { t("Detener") } else { t("Activar") }).clicked() {
                                 self.manager.set_watch_active(&w.url, !w.active);
                             }
                         });
@@ -221,13 +222,13 @@ impl App {
         let Some(path) = self.extra.convert.clone() else { return };
         let mut open = true;
         let mut chosen = None;
-        window("Convertir").open(&mut open).show(ctx, |ui| {
+        window(t("Convertir")).open(&mut open).show(ctx, |ui| {
             ui.set_width(440.0);
             let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
             ui.add(egui::Label::new(RichText::new(name).strong()).truncate());
-            ui.label(RichText::new("Se crea un archivo nuevo junto al original, que no se toca.").small().color(palette(ui.ctx()).muted));
+            ui.label(RichText::new(t("Se crea un archivo nuevo junto al original, que no se toca.")).small().color(palette(ui.ctx()).muted));
             let targets = crate::convert::targets(&path);
-            for (title, group) in [("Video", &crate::convert::VIDEO[..]), ("Solo audio", &crate::convert::AUDIO[..]), ("Imagen", &crate::convert::IMAGE[..])] {
+            for (title, group) in [("Video", &crate::convert::VIDEO[..]), (t("Solo audio"), &crate::convert::AUDIO[..]), (t("Imagen"), &crate::convert::IMAGE[..])] {
                 if group.iter().any(|f| targets.contains(f)) {
                     ui.label(RichText::new(title).color(palette(ui.ctx()).muted));
                     ui.horizontal_wrapped(|ui| {
@@ -251,10 +252,10 @@ impl App {
         }
     }
 
-    /// Pestaña "Teléfono" de Ajustes. Devuelve true si cambió algo.
+    /// Pestaña t("Teléfono") de Ajustes. Devuelve true si cambió algo.
     pub(super) fn phone_settings(&mut self, ui: &mut egui::Ui, c: &mut crate::manager::Config) -> bool {
         let mut changed = false;
-        if theme::checkbox(ui, true, &mut c.phone, "Controlar desde el teléfono (misma red Wi-Fi)").changed() {
+        if theme::checkbox(ui, true, &mut c.phone, t("Controlar desde el teléfono (misma red Wi-Fi)")).changed() {
             changed = true;
             self.extra.phone_link = None;
         }
@@ -262,23 +263,23 @@ impl App {
             let link = self.extra.phone_link.get_or_insert_with(crate::remote::link).clone();
             match link {
                 Some(link) => {
-                    ui.label(RichText::new("Escanea con la cámara del teléfono. No compartas este código: da control de tus descargas.").small().color(palette(ui.ctx()).muted));
+                    ui.label(RichText::new(t("Escanea con la cámara del teléfono. No compartas este código: da control de tus descargas.")).small().color(palette(ui.ctx()).muted));
                     qr(ui, &link);
                     ui.horizontal(|ui| {
-                        if ui.button("Copiar enlace").clicked() {
+                        if ui.button(t("Copiar enlace")).clicked() {
                             ui.ctx().copy_text(link.clone());
                         }
-                        if ui.button("Generar otro código").on_hover_text("Desconecta los teléfonos anteriores").clicked() {
+                        if ui.button(t("Generar otro código")).on_hover_text(t("Desconecta los teléfonos anteriores")).clicked() {
                             crate::remote::forget();
                             self.extra.phone_link = None;
                         }
                     });
-                    let firewall = if cfg!(windows) { " Si Windows pregunta, permite solo redes privadas." } else { "" };
-                    ui.label(RichText::new(format!("La conexión no va cifrada: úsala solo en tu red, nunca en una pública.{firewall}")).small().color(palette(ui.ctx()).warn));
+                    let firewall = if cfg!(windows) { t(" Si Windows pregunta, permite solo redes privadas.") } else { "" };
+                    ui.label(RichText::new(tf("La conexión no va cifrada: úsala solo en tu red, nunca en una pública.{}", &[&firewall])).small().color(palette(ui.ctx()).warn));
                 }
                 None => {
-                    ui.colored_label(palette(ui.ctx()).warn, "No encuentro una red local en este equipo.");
-                    if ui.button("Volver a buscar").clicked() {
+                    ui.colored_label(palette(ui.ctx()).warn, t("No encuentro una red local en este equipo."));
+                    if ui.button(t("Volver a buscar")).clicked() {
                         self.extra.phone_link = None;
                     }
                 }

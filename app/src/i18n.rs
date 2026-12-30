@@ -1,0 +1,311 @@
+//! Español e inglés. La clave es el texto en español; una prueba exige que todos tengan traducción.
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static ENGLISH: AtomicBool = AtomicBool::new(false);
+
+const EN: &[(&str, &str)] = &[
+    ("{} de {}", "{} of {}"),
+    ("Convertir a {}", "Convert to {}"),
+    ("Transcripción", "Transcript"),
+    ("Texto", "Text"),
+    ("Imagen {}", "Image {}"),
+    ("Archivo {}", "File {}"),
+    ("Archivo", "File"),
+    ("SHA-256 copiado: {}", "SHA-256 copied: {}"),
+    ("faltan {}", "{} left"),
+    ("{} elementos  ·  {} comprimido  ·  {} al extraer", "{} items  ·  {} compressed  ·  {} extracted"),
+    ("{}  ·  cada {} min", "{}  ·  every {} min"),
+    ("Video, mejor calidad", "Video, best quality"),
+    ("Archivo directo", "Direct file"),
+    ("Transcripción (.txt)", "Transcript (.txt)"),
+    ("Audio original", "Original audio"),
+    ("Automático", "Automatic"),
+    ("No hacer nada", "Do nothing"),
+    ("Suspender el equipo", "Sleep"),
+    ("Apagar el equipo", "Shut down"),
+    ("Todas", "All"),
+    ("En curso", "Active"),
+    ("Completadas", "Completed"),
+    ("Con error", "Failed"),
+    ("Todavía no hay descargas", "No downloads yet"),
+    ("Nada coincide con este filtro", "Nothing matches this filter"),
+    ("Pega un enlace arriba o usa el botón \"Descargar\" sobre cualquier video.", "Paste a link above or use the \"Download\" button over any video."),
+    ("La cola empezará el {}. Deja la aplicación abierta y el equipo encendido.", "The queue starts on {}. Keep the app open and the computer on."),
+    ("Empezar ya", "Start now"),
+    ("Enlace copiado:", "Copied link:"),
+    ("Descargar", "Download"),
+    ("Ignorar", "Ignore"),
+    ("Pega uno o varios enlaces", "Paste one or more links"),
+    ("Lote", "Batch"),
+    ("Muchos enlaces a la vez, rangos o un archivo .txt", "Many links at once, ranges or a .txt file"),
+    ("Cambiar a modo claro", "Switch to light mode"),
+    ("Cambiar a modo oscuro", "Switch to dark mode"),
+    ("Guardar en", "Save to"),
+    ("Abrir la carpeta", "Open the folder"),
+    ("Cambiar", "Change"),
+    ("Ajustes", "Settings"),
+    ("Herramientas", "Tools"),
+    ("Convertir un archivo", "Convert a file"),
+    ("Elegir un video, audio o imagen y cambiarle el formato", "Pick a video, audio or image and change its format"),
+    ("Ese tipo de archivo no se puede convertir", "That kind of file can't be converted"),
+    ("Vigilar páginas", "Watch pages"),
+    ("Vigilar un hilo de foro y bajar lo nuevo", "Watch a forum thread and download what's new"),
+    ("Cola •", "Queue •"),
+    ("Cola", "Queue"),
+    ("Descargas simultáneas", "Simultaneous downloads"),
+    ("Empezar a las", "Start at"),
+    ("Programar", "Schedule"),
+    ("Código QR para conectar el teléfono", "QR code to connect your phone"),
+    ("Contenido del ZIP", "ZIP contents"),
+    ("Leyendo el índice, sin bajar el archivo...", "Reading the index without downloading the file..."),
+    ("Buscar por nombre", "Search by name"),
+    ("  ·  con clave", "  ·  password protected"),
+    ("Descargar el ZIP", "Download the ZIP"),
+    ("Hilos vigilados", "Watched pages"),
+    ("Revisa un hilo de foro o una página y baja las imágenes, videos y archivos que aparezcan. Solo mientras Descárgalo esté abierto.", "Checks a forum thread or page and downloads the images, videos and files that show up. Only while Descárgalo is open."),
+    ("Dirección", "Address"),
+    ("Nombre de carpeta", "Folder name"),
+    ("Revisar cada", "Check every"),
+    ("Solo lo que se publique desde ahora", "Only what gets posted from now on"),
+    ("Vigilar", "Watch"),
+    ("Todavía no vigilas ningún hilo.", "You aren't watching any page yet."),
+    ("Activo", "Active"),
+    ("Detenido", "Stopped"),
+    ("Quitar", "Remove"),
+    ("Detener", "Stop"),
+    ("Activar", "Enable"),
+    ("Convertir", "Convert"),
+    ("Se crea un archivo nuevo junto al original, que no se toca.", "A new file is created next to the original, which is left untouched."),
+    ("Solo audio", "Audio only"),
+    ("Imagen", "Image"),
+    ("Controlar desde el teléfono (misma red Wi-Fi)", "Control from your phone (same Wi-Fi)"),
+    ("Escanea con la cámara del teléfono. No compartas este código: da control de tus descargas.", "Scan with your phone camera. Don't share this code: it controls your downloads."),
+    ("Copiar enlace", "Copy link"),
+    ("Generar otro código", "New code"),
+    ("Desconecta los teléfonos anteriores", "Disconnects previous phones"),
+    (" Si Windows pregunta, permite solo redes privadas.", " If Windows asks, allow private networks only."),
+    ("La conexión no va cifrada: úsala solo en tu red, nunca en una pública.{}", "The connection is not encrypted: use it only on your own network, never a public one.{}"),
+    ("No encuentro una red local en este equipo.", "I can't find a local network on this computer."),
+    ("Volver a buscar", "Search again"),
+    ("No se hará la acción final: hubo descargas pausadas, fallidas o canceladas", "The final action was skipped: some downloads were paused, failed or cancelled"),
+    ("Descargas terminadas", "Downloads finished"),
+    ("{} en {} s", "{} in {} s"),
+    ("Cancelar", "Cancel"),
+    ("Bienvenido a Descárgalo", "Welcome to Descárgalo"),
+    ("1. Componentes", "1. Components"),
+    ("Todo listo: yt-dlp, FFmpeg y Deno están instalados.", "All set: yt-dlp, FFmpeg and Deno are installed."),
+    ("2. Extensión para Brave o Chrome (una sola vez)", "2. Extension for Brave or Chrome (one time)"),
+    ("Abre brave://extensions o chrome://extensions, activa \"Modo de desarrollador\", pulsa \"Cargar descomprimida\" y elige la carpeta de la extensión.", "Open brave://extensions or chrome://extensions, turn on \"Developer mode\", click \"Load unpacked\" and pick the extension folder."),
+    ("Copiar ruta de la carpeta", "Copy folder path"),
+    ("Abrir carpeta", "Open folder"),
+    ("Descargar la extensión", "Download the extension"),
+    ("Pega un enlace arriba, o usa el botón \"Descargar\" que aparece sobre los videos. Los archivos quedan en Descargas/Descargalo.", "Paste a link above, or use the \"Download\" button over videos. Files go to Downloads/Descargalo."),
+    ("Empezar", "Start"),
+    ("Faltan componentes para videos y audio: {}.", "Components missing for video and audio: {}."),
+    ("Instalar ahora", "Install now"),
+    ("Se instalan con winget, de Microsoft. Al pulsar el botón aceptas las licencias de cada componente.", "Installed with Microsoft's winget. Clicking the button accepts each component's license."),
+    ("En macOS se usa Homebrew (brew.sh).", "On macOS Homebrew is used (brew.sh)."),
+    ("Seleccionar", "Select"),
+    ("Todo", "All"),
+    ("Ninguno", "None"),
+    ("Pausar{}", "Pause{}"),
+    ("Reanudar{}", "Resume{}"),
+    (" todo", " all"),
+    ("Copiar enlaces", "Copy links"),
+    ("Quitar ({})", "Remove ({})"),
+    ("Más", "More"),
+    ("Limpiar historial", "Clear history"),
+    ("Vacía la lista; no borra los archivos", "Empties the list; files are kept"),
+    ("Buscar en el historial", "Search history"),
+    ("En cola", "Queued"),
+    ("Descargando", "Downloading"),
+    ("Pausado", "Paused"),
+    ("Completado", "Done"),
+    ("Error", "Error"),
+    ("Cancelado", "Cancelled"),
+    ("Recorte", "Trim"),
+    ("El archivo ya no está en la carpeta", "The file is no longer in the folder"),
+    ("Quita de la lista; no borra el archivo terminado", "Removes it from the list; the finished file is kept"),
+    ("Carpeta", "Folder"),
+    ("Abrir", "Open"),
+    ("Calcula la huella del archivo y la copia", "Computes the file hash and copies it"),
+    ("Ver contenido", "View contents"),
+    ("Cambiar enlace", "Change link"),
+    ("Si el enlace venció, pega el nuevo y continúa", "If the link expired, paste the new one and continue"),
+    ("Pausar", "Pause"),
+    ("Reanudar", "Resume"),
+    ("Reintentar", "Retry"),
+    ("Enlace nuevo", "New link"),
+    ("Continuar", "Continue"),
+    ("Cerrar", "Close"),
+    ("Inicio del recorte", "Trim start"),
+    ("Final del recorte", "Trim end"),
+    ("Español", "Spanish"),
+    ("Inglés", "English"),
+    ("Portugués", "Portuguese"),
+    ("Francés", "French"),
+    ("Alemán", "German"),
+    ("Italiano", "Italian"),
+    ("Japonés", "Japanese"),
+    ("Coreano", "Korean"),
+    ("Chino", "Chinese"),
+    ("Ruso", "Russian"),
+    ("Opciones ⏶", "Options ⏶"),
+    ("Opciones ⏷", "Options ⏷"),
+    ("Calidad, recorte, subtítulos, idioma y más", "Quality, trim, subtitles, language and more"),
+    ("Ver lista de reproducción", "Show playlist"),
+    ("Ver contenido del ZIP", "View ZIP contents"),
+    ("subtítulos {}", "subtitles {}"),
+    ("sin patrocinios", "no sponsors"),
+    ("Analizar enlace", "Analyze link"),
+    ("Lee duración e idiomas sin descargar", "Reads length and languages without downloading"),
+    ("Pega un enlace de video y analízalo para recortar con la barra y elegir idiomas.", "Paste a video link and analyze it to trim with the slider and pick languages."),
+    ("Leyendo el video...", "Reading the video..."),
+    ("Desde", "From"),
+    ("Apartar y marcar otro", "Keep and mark another"),
+    ("Cada fragmento se descarga como un archivo", "Each fragment downloads as its own file"),
+    ("Quitar este fragmento", "Remove this fragment"),
+    ("Subtítulos", "Subtitles"),
+    ("Idiomas separados por comas, en orden de preferencia. También se usan para la transcripción", "Comma-separated languages in order of preference. Also used for the transcript"),
+    ("Dentro del video", "Inside the video"),
+    ("Disponibles", "Available"),
+    ("Idioma del audio", "Audio language"),
+    ("Guardar miniatura", "Save thumbnail"),
+    ("Quitar patrocinios (YouTube)", "Remove sponsors (YouTube)"),
+    ("Usa la base comunitaria SponsorBlock: se le consulta por el video", "Uses the SponsorBlock community database, which is asked about the video"),
+    ("Descargas", "Downloads"),
+    ("Agentes de IA", "AI agents"),
+    ("Teléfono", "Phone"),
+    ("Acerca de", "About"),
+    ("Apariencia", "Appearance"),
+    ("Como el sistema", "Same as system"),
+    ("Claro", "Light"),
+    ("Oscuro", "Dark"),
+    ("Al cerrar, seguir en la bandeja", "Keep running in the tray on close"),
+    ("Al cerrar, minimizar (icono en la barra de menús)", "Minimize on close (menu bar icon)"),
+    ("Ofrecer descargar los enlaces que copie", "Offer to download copied links"),
+    ("Actualizar yt-dlp automáticamente", "Update yt-dlp automatically"),
+    ("Actualizar ahora", "Update now"),
+    ("Permitir agentes de IA (MCP)", "Allow AI agents (MCP)"),
+    ("Funciona con tu plan de Claude: la app de escritorio de Claude o Claude Code usan Descárgalo como herramienta. No hace falta clave de API.", "Works with your Claude plan: the Claude desktop app or Claude Code use Descárgalo as a tool. No API key needed."),
+    ("Solo pueden pedir descargas de Internet, ver las suyas, leer sus transcripciones y cancelarlas. No borran ni abren tus archivos.", "They can only request Internet downloads, see their own, read their transcripts and cancel them. They can't delete or open your files."),
+    ("App de escritorio de Claude", "Claude desktop app"),
+    ("Ajustes > Desarrollador > Editar configuración. Pega esto, guarda y reinicia Claude.", "Settings > Developer > Edit config. Paste this, save and restart Claude."),
+    ("Copiar configuración", "Copy configuration"),
+    ("Ejecuta una vez en la terminal:", "Run once in the terminal:"),
+    ("Copiar orden", "Copy command"),
+    ("Después pide, por ejemplo: \"Baja la transcripción de este video y resúmela\".", "Then ask, for example: \"Get this video's transcript and summarize it\"."),
+    ("Guía completa", "Full guide"),
+    ("Hecho por Diego Sánchez (Diesan). Software libre con licencia GPL-3.0.", "Made by Diego Sánchez (Diesan). Free software under GPL-3.0."),
+    ("Descarga solo contenido propio o con permiso. No descarga contenido protegido con DRM.", "Download only your own content or with permission. DRM-protected content is not downloaded."),
+    ("Código fuente", "Source code"),
+    ("Ver la guía de inicio", "Show the welcome guide"),
+    ("Conexiones por archivo", "Connections per file"),
+    ("Límite por descarga", "Limit per download"),
+    ("0 ", " sin límite. Se aplica a las que empiecen o se reanuden=0 = no limit. Applies to downloads that start or resume"),
+    ("sin proxy", "no proxy"),
+    ("Separar en carpetas por tipo", "Sort into folders by type"),
+    ("Recordar cifrada la sesión de lo que falta terminar", "Keep the session encrypted for unfinished downloads"),
+    ("Permite continuar descargas que piden iniciar sesión después de reiniciar.", "Lets downloads that need a login continue after a restart."),
+    ("Idioma", "Language"),
+    ("Lista", "List"),
+    ("Lista de reproducción", "Playlist"),
+    ("Leyendo la lista...", "Reading the playlist..."),
+    ("Marcar todo", "Select all"),
+    ("Desmarcar todo", "Clear selection"),
+    ("Formato: {}. Se guardan en una carpeta con el nombre de la lista.", "Format: {}. They are saved in a folder named after the playlist."),
+    ("Descargar {}", "Download {}"),
+    ("Descarga por lote", "Batch download"),
+    ("Un enlace por línea, o arrastra aquí un archivo .txt.", "One link per line, or drop a .txt file here."),
+    ("Rangos: https://sitio/foto[01-20].jpg. Para verificar un archivo, escribe su SHA-256 después del enlace.", "Ranges: https://site/photo[01-20].jpg. To verify a file, write its SHA-256 after the link."),
+    ("Máximo {} por lote", "Up to {} per batch"),
+    ("Abrir Descárgalo", "Open Descárgalo"),
+    ("Pausar todo", "Pause all"),
+    ("Reanudar todo", "Resume all"),
+    ("Salir", "Quit"),
+];
+
+/// `choice` es "es", "en" o vacío para usar el idioma del sistema.
+pub fn set(choice: &str) {
+    let english = match choice {
+        "es" => false,
+        "en" => true,
+        _ => !system_is_spanish(),
+    };
+    ENGLISH.store(english, Ordering::Relaxed);
+}
+
+pub fn t(es: &str) -> &str {
+    if !ENGLISH.load(Ordering::Relaxed) {
+        return es;
+    }
+    EN.iter().find(|(k, _)| *k == es).map_or(es, |(_, en)| en)
+}
+
+/// Traduce una plantilla y rellena sus `{}` en orden.
+pub fn tf(es: &str, values: &[&dyn std::fmt::Display]) -> String {
+    let mut parts = t(es).split("{}");
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for (part, value) in parts.zip(values) {
+        out.push_str(&value.to_string());
+        out.push_str(part);
+    }
+    out
+}
+
+#[cfg(windows)]
+fn system_is_spanish() -> bool {
+    // Los diez bits bajos del identificador son el idioma; 0x0A es español.
+    unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() & 0x3ff == 0x0a }
+}
+
+#[cfg(target_os = "macos")]
+fn system_is_spanish() -> bool {
+    std::process::Command::new("/usr/bin/defaults").args(["read", "-g", "AppleLocale"]).output().map_or(true, |o| o.stdout.starts_with(b"es"))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn system_is_spanish() -> bool {
+    ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty())).is_none_or(|v| v.starts_with("es") || v.starts_with('C'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cada_texto_de_la_ventana_tiene_ingles() {
+        let sources = [
+            include_str!("ui.rs"), include_str!("tray.rs"), include_str!("ui/bars.rs"), include_str!("ui/extra.rs"), include_str!("ui/finish.rs"), include_str!("ui/help.rs"),
+            include_str!("ui/list.rs"), include_str!("ui/options.rs"), include_str!("ui/settings.rs"), include_str!("ui/windows.rs"),
+        ];
+        let known: std::collections::HashSet<String> = EN.iter().map(|(k, _)| k.to_string()).collect();
+        let mut missing = Vec::new();
+        for source in sources {
+            for call in ["t(\"", "tf(\""] {
+                for (at, _) in source.match_indices(call) {
+                    if at > 0 && source[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                        continue;
+                    }
+                    let rest = &source[at + call.len()..];
+                    let mut end = 0;
+                    while rest.as_bytes()[end] != b'"' {
+                        end += if rest.as_bytes()[end] == b'\\' { 2 } else { 1 };
+                    }
+                    let key = rest[..end].replace("\\\"", "\"");
+                    if !known.contains(&key) {
+                        missing.push(key);
+                    }
+                }
+            }
+        }
+        assert!(missing.is_empty(), "faltan traducciones: {missing:#?}");
+    }
+
+    #[test]
+    fn las_plantillas_conservan_sus_huecos() {
+        for (es, en) in EN {
+            assert_eq!(es.matches("{}").count(), en.matches("{}").count(), "{es}");
+        }
+    }
+}

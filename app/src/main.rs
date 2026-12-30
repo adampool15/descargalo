@@ -8,6 +8,7 @@ mod vault;
 mod watch;
 mod zip;
 mod history;
+mod i18n;
 mod http;
 mod job;
 mod manager;
@@ -42,6 +43,7 @@ fn main() {
         return;
     };
     let manager = manager::Manager::new();
+    i18n::set(&manager.config.lock().unwrap().language);
     let m = manager.clone();
     if args.iter().any(|a| a == "--headless") {
         watch::start(manager.clone());
