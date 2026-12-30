@@ -30,6 +30,23 @@ impl Manager {
         Ok(id)
     }
 
+    /// Una grabación que un apagón dejó abierta se cierra y se repara al volver a abrir.
+    pub fn repair_recordings(&self) {
+        for job in self.jobs.lock().unwrap().iter().filter(|j| j.req.kind == "record") {
+            let path = {
+                let mut i = job.info.lock().unwrap();
+                if i.message != RECORDING {
+                    continue;
+                }
+                i.message.clear();
+                i.path.clone()
+            };
+            if let Some(path) = path {
+                fix_index(job.clone(), path);
+            }
+        }
+    }
+
     fn recording(&self, id: u64) -> Result<Arc<Job>, String> {
         let jobs = self.jobs.lock().unwrap();
         let job = jobs.iter().find(|j| j.id == id && j.req.kind == "record" && j.info.lock().unwrap().message == RECORDING);
@@ -50,25 +67,29 @@ impl Manager {
         let job = self.recording(id)?;
         job.info.lock().unwrap().message.clear();
         let path = job.info.lock().unwrap().path.clone().ok_or("Sin archivo")?;
-        // El WebM recién grabado no trae duración ni índice: copiarlo con FFmpeg lo arregla.
-        std::thread::spawn(move || {
-            let Some(ffmpeg) = crate::ytdlp::find_tool("ffmpeg") else { return };
-            let fixed = path.with_extension("reparado.webm");
-            let mut command = std::process::Command::new(ffmpeg);
-            command.args(["-y", "-v", "error", "-i"]).arg(&path).args(["-c", "copy"]).arg(&fixed);
-            #[cfg(windows)]
-            std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
-            let ok = command.status().is_ok_and(|s| s.success()) && fixed.metadata().is_ok_and(|m| m.len() > 0);
-            if ok && std::fs::rename(&fixed, &path).is_ok() {
-                if let Ok(m) = path.metadata() {
-                    job.done.store(m.len(), Ordering::SeqCst);
-                    job.total.store(m.len(), Ordering::SeqCst);
-                }
-            }
-            let _ = std::fs::remove_file(fixed);
-        });
+        fix_index(job, path);
         Ok(())
     }
+}
+
+/// El WebM recién grabado no trae duración ni índice: copiarlo con FFmpeg lo arregla.
+fn fix_index(job: Arc<Job>, path: std::path::PathBuf) {
+    std::thread::spawn(move || {
+        let Some(ffmpeg) = crate::ytdlp::find_tool("ffmpeg") else { return };
+        let fixed = path.with_extension("reparado.webm");
+        let mut command = std::process::Command::new(ffmpeg);
+        command.args(["-y", "-v", "error", "-i"]).arg(&path).args(["-c", "copy"]).arg(&fixed);
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+        let ok = command.status().is_ok_and(|s| s.success()) && fixed.metadata().is_ok_and(|m| m.len() > 0);
+        if ok && std::fs::rename(&fixed, &path).is_ok() {
+            if let Ok(m) = path.metadata() {
+                job.done.store(m.len(), Ordering::SeqCst);
+                job.total.store(m.len(), Ordering::SeqCst);
+            }
+        }
+        let _ = std::fs::remove_file(fixed);
+    });
 }
 
 #[cfg(test)]

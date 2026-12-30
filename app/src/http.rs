@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use url::Url;
 
 /// Conexiones por archivo y proxy: se ajustan desde la configuración.
+pub static AUTO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 pub static CONNECTIONS: AtomicUsize = AtomicUsize::new(8);
 pub static PROXY: RwLock<String> = RwLock::new(String::new());
 /// Evita que dos descargas simultáneas elijan el mismo nombre de archivo.
@@ -199,6 +200,7 @@ pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> 
     let (path, chunks, final_url) = match saved_path {
         Some(p) if resumable => (p, saved_chunks, req.url.clone()),
         old => {
+            let changed = old.is_some() && !saved_chunks.is_empty();
             if let Some(p) = old {
                 let _ = std::fs::remove_file(part_path(&p));
             }
@@ -224,6 +226,9 @@ pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> 
                 i.path = Some(path.clone());
                 i.chunks.clear();
                 i.validator = validator(&resp);
+                if changed {
+                    i.message = "El archivo cambió en el servidor: se empezó de nuevo".into();
+                }
             }
             job.done.store(0, Ordering::SeqCst);
             let total = (resp.status() == 206)
@@ -260,7 +265,10 @@ pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> 
     let error = Mutex::new(String::new());
     let part = part_path(&path);
     let finished = AtomicUsize::new(0);
-    let workers = CONNECTIONS.load(Ordering::Relaxed).clamp(1, 16).min(remaining.div_ceil(MIN_SPLIT).max(1) as usize);
+    // En automático se empieza con 4 y se suman mientras la velocidad siga subiendo.
+    let auto = AUTO.load(Ordering::Relaxed);
+    let wanted = if auto { 4 } else { CONNECTIONS.load(Ordering::Relaxed).clamp(1, 16) };
+    let mut workers = wanted.min(remaining.div_ceil(MIN_SPLIT).max(1) as usize);
     let pending = |queue: &Mutex<(usize, Vec<Arc<Mutex<Chunk>>>)>| -> Vec<Chunk> {
         queue.lock().unwrap().1.iter().map(|c| *c.lock().unwrap()).filter(|c| c.pos < c.end).collect()
     };
@@ -269,43 +277,58 @@ pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> 
     sync.sync_all().map_err(|e| e.to_string())?;
 
     std::thread::scope(|s| {
-        for _ in 0..workers {
-            s.spawn(|| {
-                let run = || -> Result<(), String> {
-                    let mut file = OpenOptions::new().write(true).open(&part).map_err(|e| e.to_string())?;
-                    while let Some(cell) = take_work(&queue) {
-                        let mut tries = 0;
-                        loop {
-                            let c = *cell.lock().unwrap();
-                            if c.pos >= c.end || !job.alive(generation) {
-                                break;
-                            }
-                            if let Err(e) = fetch_chunk(job, &agent, &final_url, &cell, &mut file, generation) {
-                                tries += 1;
-                                if tries > 5 {
-                                    return Err(e);
-                                }
-                                std::thread::sleep(Duration::from_millis(500 * tries));
-                            }
-                        }
-                        if !job.alive(generation) {
+        let worker = || {
+            let run = || -> Result<(), String> {
+                let mut file = OpenOptions::new().write(true).open(&part).map_err(|e| e.to_string())?;
+                while let Some(cell) = take_work(&queue) {
+                    let mut tries = 0;
+                    loop {
+                        let c = *cell.lock().unwrap();
+                        if c.pos >= c.end || !job.alive(generation) {
                             break;
                         }
+                        if let Err(e) = fetch_chunk(job, &agent, &final_url, &cell, &mut file, generation) {
+                            tries += 1;
+                            if tries > 5 {
+                                return Err(e);
+                            }
+                            std::thread::sleep(Duration::from_millis(500 * tries));
+                        }
                     }
-                    Ok(())
-                };
-                if let Err(e) = run() {
-                    // Si el servidor limita conexiones, los demás hilos siguen.
-                    *error.lock().unwrap() = e;
+                    if !job.alive(generation) {
+                        break;
+                    }
                 }
-                finished.fetch_add(1, Ordering::SeqCst);
-            });
+                Ok(())
+            };
+            if let Err(e) = run() {
+                // Si el servidor limita conexiones, los demás hilos siguen.
+                *error.lock().unwrap() = e;
+            }
+            finished.fetch_add(1, Ordering::SeqCst);
+        };
+        for _ in 0..workers {
+            s.spawn(worker);
         }
         let mut speed = Speed { at: Instant::now(), bytes: job.done.load(Ordering::Relaxed) };
         let mut saved = Instant::now();
+        let (mut probe, mut mark, mut best) = (Instant::now(), job.done.load(Ordering::Relaxed), 0u64);
         while finished.load(Ordering::SeqCst) < workers {
             std::thread::sleep(Duration::from_millis(100));
             tick(job, &mut speed);
+            if auto && workers < 16 && probe.elapsed() >= Duration::from_secs(2) {
+                let now = job.done.load(Ordering::Relaxed);
+                let rate = now.saturating_sub(mark) / 2;
+                (probe, mark) = (Instant::now(), now);
+                // Si el servidor ya rechazó alguna, no se insiste.
+                if rate > best + best / 10 && error.lock().unwrap().is_empty() {
+                    best = rate;
+                    for _ in 0..2.min(16 - workers) {
+                        s.spawn(worker);
+                        workers += 1;
+                    }
+                }
+            }
             // El historial solo recibe avance que ya está en el disco.
             if job.alive(generation) && saved.elapsed() >= Duration::from_secs(1) {
                 saved = Instant::now();
@@ -364,6 +387,8 @@ pub fn sha256_file(path: &Path) -> std::io::Result<String> {
     }
     Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
+
+const NO_RESUME: &str = "Este servidor no permite reanudar: si se corta, empezará de nuevo";
 
 /// Tamaño mínimo de cada mitad al repartir de nuevo un tramo.
 const MIN_SPLIT: u64 = 1 << 20;
@@ -485,6 +510,7 @@ fn single(job: &Job, resp: ureq::Response, path: &Path, generation: u64) -> Resu
     let mut body = resp.into_reader();
     let mut buf = vec![0u8; 64 * 1024];
     let mut speed = Speed { at: Instant::now(), bytes: 0 };
+    job.info.lock().unwrap().message = NO_RESUME.into();
     loop {
         if !job.alive(generation) {
             drop(file);
@@ -503,6 +529,7 @@ fn single(job: &Job, resp: ureq::Response, path: &Path, generation: u64) -> Resu
     if expected.is_some_and(|e| e != job.done.load(Ordering::SeqCst)) {
         return Err("La descarga quedó incompleta".into());
     }
+    job.info.lock().unwrap().message.clear();
     file.sync_all().map_err(|e| format!("No pude guardar en el disco: {e}"))?;
     drop(file);
     finish(job, &part, path)?;

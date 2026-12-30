@@ -18,6 +18,7 @@ pub struct Config {
     pub by_type: bool,
     /// Conexiones simultáneas por archivo directo (1 a 16).
     pub connections: usize,
+    pub auto_connections: bool,
     /// "http://usuario:clave@host:puerto" o "socks5://host:puerto"; vacío = sin proxy.
     pub proxy: String,
     /// Avisar cuando se copie un enlace descargable.
@@ -52,7 +53,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
-        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "dark".into(), language: String::new(), welcomed: false, trim_style: "both".into(), torrent_seed: false, private_folder: PathBuf::from(std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default()).join("Downloads").join("Descargalo Privado"), private_pin: String::new(), auto_resume: true, defaults: 0 }
+        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, auto_connections: true, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "dark".into(), language: String::new(), welcomed: false, trim_style: "both".into(), torrent_seed: false, private_folder: PathBuf::from(std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default()).join("Downloads").join("Descargalo Privado"), private_pin: String::new(), auto_resume: true, defaults: 0 }
     }
 }
 
@@ -163,6 +164,7 @@ impl Manager {
         });
         manager.apply_network();
         manager.resume_interrupted();
+        manager.repair_recordings();
         ytdlp::clean_temporary();
         history::autosave(manager.clone());
         let timer = manager.clone();
@@ -176,6 +178,7 @@ impl Manager {
     pub fn apply_network(&self) {
         let c = self.config.lock().unwrap();
         http::CONNECTIONS.store(c.connections, Ordering::Relaxed);
+        http::AUTO.store(c.auto_connections, Ordering::Relaxed);
         crate::torrent::SEED.store(c.torrent_seed, Ordering::SeqCst);
         *http::PROXY.write().unwrap() = c.proxy.trim().to_string();
     }

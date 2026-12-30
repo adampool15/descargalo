@@ -1,11 +1,17 @@
 # Cambios
 
-## 2.1.0
+Numeración: 1.X.0 para entregas con funciones nuevas y 1.X.Y para correcciones pequeñas.
+
+## 1.10.0
 - Descargas a prueba de cortes: los datos se fuerzan a disco, se espera a que vuelva la red, se reanuda al abrir y las partes se reparten sobre la marcha.
 - Descargas privadas con carpeta propia, con PIN o solo ocultas, dentro de Herramientas. No salen en la pantalla principal, la extensión, el teléfono ni los agentes. Los archivos no se cifran.
 - Torrents y magnet: elegir archivos, reanudar y compartir apagado de fábrica. No trae buscador de torrents.
 - Extensión: botón también en imágenes y en videos dentro de componentes cerrados, barra de recorte, "Analizar página" y grabación de la pestaña, la pantalla o una ventana.
 - Modo oscuro por defecto y filtros de pausadas y canceladas.
+- Conexiones automáticas: empieza con 4 y suma hasta 16 mientras la velocidad suba.
+- Avisos cuando un servidor no permite reanudar o el archivo cambió, y botón "Página de origen" para renovar un enlace vencido.
+- Una grabación que un apagón dejó abierta se repara al volver a abrir.
+- Seguridad: el navegador no puede abrir torrents del disco y las acciones de GitHub quedan fijadas por versión exacta.
 
 ## 1.9.0
 - Inglés en la aplicación, la extensión y la página del teléfono. Sigue el idioma del sistema o se elige en los ajustes.

@@ -168,6 +168,13 @@ mod tests {
         let job = Job::new(1, Request { kind: "torrent".into(), url: file.display().to_string(), ..Default::default() });
         assert_eq!(download(&job, &base.join("destino"), 0), Ok(true));
         assert!(std::fs::read(base.join("destino/dato.bin")).unwrap() == body);
+        // Tras un apagón queda medio archivo con basura: se completa y se corrige.
+        let mut half = body[..body.len() / 2].to_vec();
+        half[10] ^= 0xff;
+        std::fs::write(base.join("destino/dato.bin"), &half).unwrap();
+        let again = Job::new(2, job.req.clone());
+        assert_eq!(download(&again, &base.join("destino"), 0), Ok(true));
+        assert!(std::fs::read(base.join("destino/dato.bin")).unwrap() == body);
         std::fs::remove_dir_all(base).unwrap();
     }
 

@@ -34,6 +34,12 @@ struct Open {
     job: crate::job::Request,
 }
 
+/// Desde el navegador un torrent solo puede ser un magnet o una dirección web: un
+/// archivo .torrent del disco solo lo abre la persona desde la aplicación.
+fn local_torrent(r: &crate::job::Request) -> bool {
+    r.kind == "torrent" && !["magnet:?", "http://", "https://"].iter().any(|p| r.url.starts_with(p))
+}
+
 /// La extensión pide abrir una ventana (contenido de un ZIP o vigilar un hilo).
 fn open_view(manager: &Arc<Manager>, data: &[u8]) -> (u16, String) {
     match serde_json::from_slice::<Open>(data) {
@@ -212,11 +218,11 @@ fn handle(mut req: Request, manager: &Arc<Manager>) {
                 None => error(400, "datos no válidos"),
             },
             "/add" => match serde_json::from_slice(&data) {
-                Ok(job) => match manager.add(crate::job::Request { agent: false, ..job }) {
+                Ok(job) if !local_torrent(&job) => match manager.add(crate::job::Request { agent: false, ..job }) {
                     Ok(id) => (200, format!(r#"{{"id":{id}}}"#)),
                     Err(e) => error(400, &e),
                 },
-                Err(_) => error(400, "datos no válidos"),
+                _ => error(400, "datos no válidos"),
             },
             "/info" => match serde_json::from_slice(&data) {
                 Ok(job) => match ytdlp::probe(&job) {
@@ -235,6 +241,10 @@ fn handle(mut req: Request, manager: &Arc<Manager>) {
                             item.cookies = own_cookies(&batch.cookies, &item);
                         }
                         item.agent = false;
+                        if local_torrent(&item) {
+                            failed += 1;
+                            continue;
+                        }
                         match manager.add(item) {
                             Ok(id) => ids.push(id),
                             Err(_) => failed += 1,
@@ -269,6 +279,14 @@ fn error(code: u16, message: &str) -> (u16, String) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn el_navegador_no_abre_torrents_del_disco() {
+        let r = |url: &str| crate::job::Request { kind: "torrent".into(), url: url.into(), ..Default::default() };
+        assert!(super::local_torrent(&r("/home/x/a.torrent")));
+        assert!(super::local_torrent(&r("C:\\a.torrent")));
+        assert!(!super::local_torrent(&r("magnet:?xt=urn:btih:00")));
+    }
+
     use super::*;
 
     #[test]

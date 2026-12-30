@@ -147,7 +147,10 @@ fn downloads(ui: &mut egui::Ui, c: &mut crate::manager::Config) -> bool {
     let mut changed = false;
     egui::Grid::new("ajustes").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
         ui.label(t("Conexiones por archivo"));
-        changed |= ui.add(egui::DragValue::new(&mut c.connections).range(1..=16)).changed();
+        ui.horizontal(|ui| {
+            changed |= theme::checkbox(ui, true, &mut c.auto_connections, t("Automáticas")).changed();
+            changed |= ui.add_enabled(!c.auto_connections, egui::DragValue::new(&mut c.connections).range(1..=16)).changed();
+        });
         ui.end_row();
         ui.label(t("Límite por descarga")).on_hover_text("0 = sin límite. Se aplica a las que empiecen o se reanuden");
         changed |= ui.add(egui::DragValue::new(&mut c.speed_limit).range(0..=1_000_000).speed(50).suffix(" KB/s")).changed();

@@ -9,7 +9,7 @@
 Aplicación en Rust para Windows y macOS, con extensión para Brave y Chrome.
 Sin anuncios, sin cuentas y sin telemetría.
 
-![Versión](https://img.shields.io/badge/versión-2.1.0-4f46e5)
+![Versión](https://img.shields.io/badge/versión-1.10.0-4f46e5)
 ![Plataforma](https://img.shields.io/badge/Windows%2010%2F11-·%20macOS%2011%2B-0ea5e9)
 [![Compilación](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml/badge.svg)](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml)
 ![Rust](https://img.shields.io/badge/Rust-egui-dea584)
@@ -43,7 +43,7 @@ Sin anuncios, sin cuentas y sin telemetría.
 - **Conversión** de video, audio e imagen.
 - **Control desde el teléfono** y **icono en la bandeja**.
 
-## Novedades de la 2.1
+## Novedades de la 1.10
 
 - **Aguanta cortes.** Si se va internet o se apaga el equipo, continúa desde donde quedó.
 - **Torrents y magnet.** Eliges qué archivos bajar. Compartir viene apagado; aun así, las demás personas del torrent ven tu dirección IP.

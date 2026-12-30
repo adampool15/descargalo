@@ -274,6 +274,9 @@ impl App {
                             if job.req.kind == "direct" && matches!(state, PAUSED | FAILED) && ui.button(t("Cambiar enlace")).on_hover_text(t("Si el enlace venció, pega el nuevo y continúa")).clicked() {
                                 self.relink = Some((job.id, String::new()));
                             }
+                            if state == FAILED && job.req.referer.starts_with("http") && ui.button(t("Página de origen")).on_hover_text(t("Vuelve a la página y descarga de nuevo: se conserva lo ya bajado")).clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(&job.req.referer));
+                            }
                             if matches!(state, RUNNING | QUEUED | PAUSED) && ui.button(t("Cancelar")).clicked() {
                                 self.manager.stop(job, CANCELLED);
                             }
