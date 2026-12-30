@@ -320,7 +320,7 @@ impl eframe::App for App {
                     ui.label(RichText::new(t("Lo que agregues aquí se guarda en privado")).small().color(palette(ui.ctx()).muted));
                 });
             }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 for (i, name) in TABS.iter().enumerate() {
                     let count = jobs.iter().filter(|j| matches_tab(i, j.state())).count();
                     let selected = self.tab == i;
