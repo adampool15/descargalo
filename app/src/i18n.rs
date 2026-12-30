@@ -27,6 +27,8 @@ const EN: &[(&str, &str)] = &[
     ("En curso", "Active"),
     ("Completadas", "Completed"),
     ("Con error", "Failed"),
+    ("Pausadas", "Paused"),
+    ("Canceladas", "Cancelled"),
     ("Todavía no hay descargas", "No downloads yet"),
     ("Nada coincide con este filtro", "Nothing matches this filter"),
     ("Pega un enlace arriba o usa el botón \"Descargar\" sobre cualquier video.", "Paste a link above or use the \"Download\" button over any video."),

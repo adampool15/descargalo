@@ -63,7 +63,9 @@ pub(super) fn matches_tab(tab: usize, state: u8) -> bool {
     match tab {
         1 => matches!(state, QUEUED | RUNNING | PAUSED),
         2 => state == DONE,
-        3 => matches!(state, FAILED | CANCELLED),
+        3 => state == FAILED,
+        4 => state == PAUSED,
+        5 => state == CANCELLED,
         _ => true,
     }
 }

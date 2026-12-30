@@ -46,7 +46,7 @@ const MODES: [(&str, &str, &str); 14] = [
 const BATCH_FORMATS: [(&str, &str, &str); 5] =
     [("Automático", "", ""), ("Archivo directo", "direct", ""), ("Video, mejor calidad", "video", ""), ("Video 720p", "video", "720"), ("Audio MP3", "audio", "mp3")];
 const AFTER: [&str; 3] = ["No hacer nada", "Suspender el equipo", "Apagar el equipo"];
-const TABS: [&str; 4] = ["Todas", "En curso", "Completadas", "Con error"];
+const TABS: [&str; 6] = ["Todas", "En curso", "Completadas", "Con error", "Pausadas", "Canceladas"];
 
 struct App {
     manager: Arc<Manager>,

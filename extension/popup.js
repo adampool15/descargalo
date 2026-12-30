@@ -251,7 +251,6 @@ async function showPlaylist() {
     const label = el("label", "item");
     const check = el("input");
     check.type = "checkbox";
-    check.checked = true;
     const text = el("span", "name", `${i + 1}. ${e.title || e.url}`);
     text.title = e.title || e.url;
     label.append(check, text, el("span", "muted", e.duration ? time(e.duration) : ""));
