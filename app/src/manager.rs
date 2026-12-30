@@ -38,6 +38,8 @@ pub struct Config {
     pub welcomed: bool,
     /// "both" | "bar" | "numbers"
     pub trim_style: String,
+    /// Seguir compartiendo los torrents al terminar (y mientras bajan).
+    pub torrent_seed: bool,
     pub private_folder: PathBuf,
     /// "sal$huella" del PIN; vacío = las privadas solo se ocultan.
     pub private_pin: String,
@@ -50,7 +52,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
-        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "dark".into(), language: String::new(), welcomed: false, trim_style: "both".into(), private_folder: PathBuf::from(std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default()).join("Downloads").join("Descargalo Privado"), private_pin: String::new(), auto_resume: true, defaults: 0 }
+        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "dark".into(), language: String::new(), welcomed: false, trim_style: "both".into(), torrent_seed: false, private_folder: PathBuf::from(std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default()).join("Downloads").join("Descargalo Privado"), private_pin: String::new(), auto_resume: true, defaults: 0 }
     }
 }
 
@@ -174,6 +176,7 @@ impl Manager {
     pub fn apply_network(&self) {
         let c = self.config.lock().unwrap();
         http::CONNECTIONS.store(c.connections, Ordering::Relaxed);
+        crate::torrent::SEED.store(c.torrent_seed, Ordering::SeqCst);
         *http::PROXY.write().unwrap() = c.proxy.trim().to_string();
     }
 
@@ -223,6 +226,8 @@ impl Manager {
     pub fn add(self: &Arc<Self>, req: Request) -> Result<u64, String> {
         match req.kind.as_str() {
             "text" if !req.text.is_empty() => {}
+            // Abre conexiones con desconocidos: solo lo decide la persona.
+            "torrent" if crate::torrent::is_torrent(&req.url) && !req.agent && !req.public_only => {}
             "direct" | "video" | "audio" | "transcript" if req.url.starts_with("http://") || req.url.starts_with("https://") => {}
             _ => return Err("Solicitud no válida".into()),
         }
@@ -395,6 +400,7 @@ impl Manager {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match job.req.kind.as_str() {
                 "direct" => http::download(&job, &dir, generation),
                 "text" => save_text(&job, &dir),
+            "torrent" => crate::torrent::download(&job, &dir, generation),
                 "convert" => crate::convert::run(&job, generation),
                 _ => ytdlp::download(&job, &dir, generation),
             }))

@@ -61,6 +61,9 @@ pub struct Request {
     /// Va a la carpeta privada y no se muestra en la pantalla principal.
     #[serde(default)]
     pub private: bool,
+    /// Archivos elegidos de un torrent; vacío = todos.
+    #[serde(default)]
+    pub files: Vec<usize>,
 }
 
 impl Request {

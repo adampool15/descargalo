@@ -37,7 +37,7 @@ struct Open {
 /// La extensión pide abrir una ventana (contenido de un ZIP o vigilar un hilo).
 fn open_view(manager: &Arc<Manager>, data: &[u8]) -> (u16, String) {
     match serde_json::from_slice::<Open>(data) {
-        Ok(o) if matches!(o.view.as_str(), "zip" | "watch") && (o.job.url.starts_with("http://") || o.job.url.starts_with("https://")) => {
+        Ok(o) if matches!(o.view.as_str(), "zip" | "watch" | "torrent") && (o.job.url.starts_with("http://") || o.job.url.starts_with("https://") || (o.view == "torrent" && o.job.url.starts_with("magnet:?"))) => {
             *manager.show.lock().unwrap() = Some((o.view, crate::job::Request { agent: false, ..o.job }));
             manager.show_window();
             (200, "{}".into())

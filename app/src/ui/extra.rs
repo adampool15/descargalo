@@ -87,6 +87,7 @@ impl App {
             match view.as_str() {
                 "zip" => self.open_zip(ctx, req),
                 "watch" => self.open_watches(&req.url),
+                "torrent" => self.open_torrent(req.url),
                 _ => {}
             }
             crate::tray::show(ctx);

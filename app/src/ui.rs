@@ -7,6 +7,7 @@ mod options;
 mod private;
 mod settings;
 mod theme;
+mod torrent;
 mod windows;
 
 use crate::i18n::t;
@@ -70,6 +71,7 @@ struct App {
     settings: bool,
     private_view: bool,
     pin_prompt: Option<String>,
+    torrent: Option<torrent::Picker>,
     new_pin: String,
     program: String,
     /// 0 nada, 1 suspender, 2 apagar. No se guarda: se elige cada vez.
@@ -198,6 +200,7 @@ pub fn run(manager: Arc<Manager>, minimized: bool) -> eframe::Result<()> {
                 tab: 0,
                 private_view: false,
                 pin_prompt: None,
+                torrent: None,
                 new_pin: String::new(),
                 missing: crate::components::missing(),
                 checked: Instant::now(),
@@ -255,6 +258,10 @@ impl App {
         // Un recorte escrito para un video no se aplica a varios enlaces a la vez.
         let cuts = if urls.len() == 1 { self.opts.cuts() } else { vec![Default::default()] };
         for url in &urls {
+            if crate::torrent::is_torrent(url) {
+                self.open_torrent(url.clone());
+                continue;
+            }
             for (start, end) in &cuts {
                 let mut req = self.request(url.clone());
                 if req.kind != "direct" && req.kind != "transcript" {
@@ -366,6 +373,7 @@ impl eframe::App for App {
         self.batch_window(ctx);
         self.settings_window(ctx);
         self.pin_window(ctx);
+        self.torrent_window(ctx);
         self.help_window(ctx);
         self.incoming(ctx);
         self.extra_windows(ctx);

@@ -89,6 +89,8 @@ impl App {
         }
         changed |= theme::checkbox(ui, true, &mut c.auto_resume, t("Al abrir, seguir lo que se quedó a medias")).changed();
         changed |= self.private_settings(ui, c);
+        ui.separator();
+        changed |= theme::checkbox(ui, true, &mut c.torrent_seed, t("Compartir los torrents con otros (vale al reiniciar)")).changed();
         changed |= theme::checkbox(ui, true, &mut c.clipboard, t("Ofrecer descargar los enlaces que copie")).changed();
         changed |= theme::checkbox(ui, true, &mut c.auto_update, t("Actualizar yt-dlp automáticamente")).changed();
         ui.horizontal(|ui| {

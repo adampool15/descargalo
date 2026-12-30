@@ -129,6 +129,12 @@ impl App {
                             }
                         }
                     }
+                    if ui.button(t("Abrir un .torrent")).clicked() {
+                        ui.close_menu();
+                        if let Some(p) = extra::pick_file() {
+                            self.open_torrent(p.display().to_string());
+                        }
+                    }
                     if ui.button(t("Descargas privadas")).on_hover_text(t("Lo que no quieres en la pantalla principal")).clicked() {
                         self.open_private();
                         ui.close_menu();

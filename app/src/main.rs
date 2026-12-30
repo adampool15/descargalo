@@ -17,6 +17,7 @@ mod record;
 mod mcp;
 mod security;
 mod server;
+mod torrent;
 mod tray;
 mod ui;
 mod update;

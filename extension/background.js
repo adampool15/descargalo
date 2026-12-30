@@ -367,6 +367,7 @@ function buildMenus() {
     add("page", t("Descargar video de esta página con Descárgalo"), ["page"]);
     chrome.contextMenus.create({ id: "zip", title: t("Ver contenido del ZIP con Descárgalo"), contexts: ["link"], targetUrlPatterns: ["*://*/*.zip", "*://*/*.zip?*", "*://*/*.ZIP"] });
     add("watch", t("Vigilar este hilo con Descárgalo"), ["page"]);
+    chrome.contextMenus.create({ id: "torrent", title: t("Abrir torrent con Descárgalo"), contexts: ["link"], targetUrlPatterns: ["magnet:*", "*://*/*.torrent", "*://*/*.torrent?*"] });
   });
 }
 chrome.runtime.onInstalled.addListener(() => dlReady.then(buildMenus));
@@ -391,6 +392,8 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === "zip" && isHttp(info.linkUrl)) {
     return openInApp("zip", await prepare({ kind: "direct", url: info.linkUrl, referer }));
   }
+  // El torrent nunca lleva la sesión del navegador.
+  if (info.menuItemId === "torrent") return openInApp("torrent", { kind: "torrent", url: info.linkUrl });
   // La vigilancia nunca lleva la sesión del navegador.
   if (info.menuItemId === "watch" && isHttp(info.pageUrl)) return openInApp("watch", { url: info.pageUrl });
   const url = info.menuItemId === "link" ? info.linkUrl : info.menuItemId === "media" ? info.srcUrl : info.pageUrl;
