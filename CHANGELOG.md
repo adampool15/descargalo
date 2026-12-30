@@ -1,5 +1,12 @@
 # Cambios
 
+## 2.1.0
+- Descargas a prueba de cortes: los datos se fuerzan a disco, se espera a que vuelva la red, se reanuda al abrir y las partes se reparten sobre la marcha.
+- Descargas privadas con carpeta propia, con PIN o solo ocultas, dentro de Herramientas. No salen en la pantalla principal, la extensión, el teléfono ni los agentes. Los archivos no se cifran.
+- Torrents y magnet: elegir archivos, reanudar y compartir apagado de fábrica. No trae buscador de torrents.
+- Extensión: botón también en imágenes y en videos dentro de componentes cerrados, barra de recorte, "Analizar página" y grabación de la pestaña, la pantalla o una ventana.
+- Modo oscuro por defecto y filtros de pausadas y canceladas.
+
 ## 1.9.0
 - Inglés en la aplicación, la extensión y la página del teléfono. Sigue el idioma del sistema o se elige en los ajustes.
 - Menos controles a la vista: la cola, las herramientas y las acciones masivas van en menús, y el panel de la extensión pliega lo ocasional.
