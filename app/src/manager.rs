@@ -259,6 +259,10 @@ impl Manager {
         Ok(self.enqueue(Request { kind: "convert".into(), url: path.display().to_string(), quality: format.into(), title: format!("{name} a {}", format.to_uppercase()), ..Default::default() }, false))
     }
 
+    pub fn take_id(&self) -> u64 {
+        self.next_id.fetch_add(1, Ordering::SeqCst)
+    }
+
     fn enqueue(self: &Arc<Self>, req: Request, unique: bool) -> u64 {
         let job = {
             // Un doble clic o una orden repetida, aunque lleguen a la vez, no crean otra copia.

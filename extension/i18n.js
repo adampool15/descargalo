@@ -1,5 +1,8 @@
 // Textos en inglés. La clave es el texto en español: si falta una traducción, la prueba i18n falla.
 const EN = {
+  "La grabación va en tiempo real. El contenido protegido (DRM) sale en negro.": "Recording runs in real time. Protected (DRM) content comes out black.",
+  "⏹ Detener grabación": "⏹ Stop recording",
+  "⏺ Grabar esta pestaña": "⏺ Record this tab",
   "Solo números": "Numbers only",
   "Solo barra": "Slider only",
   "Barra y números": "Slider and numbers",

@@ -239,8 +239,37 @@ chrome.webRequest.onBeforeRequest.addListener(
 chrome.tabs.onRemoved.addListener((tabId) => locked(() => chrome.storage.session.remove(key(tabId))));
 
 // ---------- Mensajes del popup y del botón sobre el video ----------
+// ---------- Grabación de pestaña ----------
+async function startRecording({ tabId, title, private: hidden }) {
+  if ((await chrome.storage.session.get("recording")).recording) return { ok: false, error: "Ya hay una grabación en marcha" };
+  try {
+    const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
+    if (!(await chrome.offscreen.hasDocument())) {
+      await chrome.offscreen.createDocument({ url: "offscreen.html", reasons: ["USER_MEDIA"], justification: "Grabar la pestaña que pediste" });
+    }
+    const { id } = await app("/record/start", { title, private: !!hidden });
+    const r = await chrome.runtime.sendMessage({ target: "offscreen", type: "start", streamId, id });
+    if (!r?.ok) {
+      await app("/record/stop", { id });
+      return { ok: false, error: r?.error || "No pude grabar esta pestaña" };
+    }
+    await chrome.storage.session.set({ recording: { tabId, id } });
+    chrome.action.setBadgeText({ text: "REC" });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: offline(e) };
+  }
+}
+
+async function stopRecording() {
+  await chrome.runtime.sendMessage({ target: "offscreen", type: "stop" }).catch(() => null);
+  await chrome.storage.session.remove("recording");
+  chrome.action.setBadgeText({ text: "" });
+  return { ok: true };
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (sender.id !== chrome.runtime.id) return;
+  if (sender.id !== chrome.runtime.id || msg.target === "offscreen") return;
   const fromPage = sender.tab && !sender.url?.startsWith(chrome.runtime.getURL(""));
   (async () => {
     // Desde una página web solo se admite lo que hace el botón sobre el video.
@@ -283,6 +312,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (msg.type === "send") return send(msg.job);
     if (msg.type === "capture") return capture(msg.mode, msg.tabId);
     if (msg.type === "info") return info(msg.job);
+    if (msg.type === "record-start") return startRecording(msg);
+    if (msg.type === "record-stop") return stopRecording();
+    if (msg.type === "record-state") return { ok: true, ...(await chrome.storage.session.get("recording")) };
+    if (msg.type === "record-ended") return chrome.storage.session.remove("recording").then(() => (msg.error && notify(msg.error), { ok: true }));
     if (msg.type === "list") return list(msg.tabId);
     if (msg.type === "batch") return sendBatch(msg.jobs);
     if (msg.type === "playlist") {

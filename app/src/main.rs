@@ -13,6 +13,7 @@ mod http;
 mod job;
 mod manager;
 mod private;
+mod record;
 mod mcp;
 mod security;
 mod server;

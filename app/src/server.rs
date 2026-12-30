@@ -178,6 +178,26 @@ fn handle(mut req: Request, manager: &Arc<Manager>) {
         let mut data = Vec::new();
         let _ = req.as_reader().take(8 << 20).read_to_end(&mut data);
         match req.url() {
+            url if url.starts_with("/record/chunk/") => {
+                let done = url.rsplit('/').next().and_then(|v| v.parse().ok()).ok_or_else(|| "Falta el id".to_string());
+                match done.and_then(|id| manager.record_chunk(id, &data)) {
+                    Ok(()) => (200, "{}".into()),
+                    Err(e) => error(400, &e),
+                }
+            }
+            "/record/start" | "/record/stop" => {
+                let v: serde_json::Value = serde_json::from_slice(&data).unwrap_or_default();
+                let result = if req.url() == "/record/start" {
+                    manager.record_start(v["title"].as_str().unwrap_or(""), v["private"].as_bool().unwrap_or(false))
+                } else {
+                    let id = v["id"].as_u64().unwrap_or(0);
+                    manager.record_stop(id).map(|()| id)
+                };
+                match result {
+                    Ok(id) => (200, serde_json::json!({ "id": id }).to_string()),
+                    Err(e) => error(400, &e),
+                }
+            }
             "/ping" => (200, format!(r#"{{"app":"descargalo","version":"{}"}}"#, env!("CARGO_PKG_VERSION"))),
             // Con un id se consulta esa descarga aunque ya no esté entre las recientes.
             "/status" => match serde_json::from_slice::<serde_json::Value>(&data).ok().and_then(|v| v["id"].as_u64()) {

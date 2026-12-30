@@ -399,3 +399,17 @@ async function init() {
   if (/^https?:/.test(tab.url)) videoCard(items.find((i) => i.type === "HLS" || i.type === "DASH"));
 }
 dlReady.then(() => (translatePage(document), init()));
+
+// ---------- Grabar la pestaña ----------
+async function recordButton() {
+  const { recording } = await chrome.runtime.sendMessage({ type: "record-state" });
+  $("record").textContent = t(recording ? "⏹ Detener grabación" : "⏺ Grabar esta pestaña");
+  $("recordNote").hidden = !recording;
+  $("record").onclick = async () => {
+    const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const r = await chrome.runtime.sendMessage(recording ? { type: "record-stop" } : { type: "record-start", tabId: current.id, title: current.title, private: $("private").checked });
+    if (!r?.ok) { $("msg").textContent = r?.error || t("No se pudo"); return; }
+    recordButton();
+  };
+}
+dlReady.then(recordButton);
