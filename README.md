@@ -46,6 +46,7 @@ Sin anuncios, sin cuentas y sin telemetría.
 ## Novedades de la 1.10
 
 - **Aguanta cortes.** Si se va internet o se apaga el equipo, continúa desde donde quedó.
+- **Historias.** En Instagram, Facebook y TikTok aparece "Guardar historia" para la que estás viendo. Son de otras personas: copia personal, sin republicar.
 - **Torrents y magnet.** Eliges qué archivos bajar. Compartir viene apagado; aun así, las demás personas del torrent ven tu dirección IP.
 - **Descargas privadas.** En Herramientas, con carpeta propia y PIN opcional. Ocultan, no cifran.
 - **Analizar página y grabar.** Imágenes, audio, video, documentos y texto en una lista. Graba la pestaña, la pantalla o la ventana de un programa. El contenido con DRM no se puede grabar.

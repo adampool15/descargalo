@@ -17,6 +17,7 @@ jobs:
       - run: node app/tests/firma.mjs
       - run: node app/tests/captura.mjs
       - run: node app/tests/idiomas.mjs
+      - run: node app/tests/historias.mjs
   # Pruebas nativas: el cifrado de cookies usa DPAPI, que solo existe en Windows.
   windows-pruebas:
     runs-on: windows-latest

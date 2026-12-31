@@ -45,7 +45,9 @@
         "i18n.js",
         "trim.js",
         "content.js",
-        "images.js"
+        "images.js",
+        "stories-core.js",
+        "stories.js"
       ],
       "all_frames": true,
       "run_at": "document_idle"

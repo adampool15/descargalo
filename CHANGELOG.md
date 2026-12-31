@@ -7,6 +7,7 @@ Numeración: 1.X.0 para entregas con funciones nuevas y 1.X.Y para correcciones 
 - Descargas privadas con carpeta propia, con PIN o solo ocultas, dentro de Herramientas. No salen en la pantalla principal, la extensión, el teléfono ni los agentes. Los archivos no se cifran.
 - Torrents y magnet: elegir archivos, reanudar y compartir apagado de fábrica. No trae buscador de torrents.
 - Extensión: botón también en imágenes y en videos dentro de componentes cerrados, barra de recorte, "Analizar página" y grabación de la pestaña, la pantalla o una ventana.
+- Historias: botón "Guardar historia" en Instagram, Facebook y TikTok, con tu sesión y de una en una. Los videos de historias de Facebook se graban con "Grabar esta pestaña". LinkedIn y Reddit no tienen historias. Probado con páginas simuladas, falta confirmarlo en las redes reales.
 - Modo oscuro por defecto y filtros de pausadas y canceladas.
 - Conexiones automáticas: empieza con 4 y suma hasta 16 mientras la velocidad suba.
 - Avisos cuando un servidor no permite reanudar o el archivo cambió, y botón "Página de origen" para renovar un enlace vencido.

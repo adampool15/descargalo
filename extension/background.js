@@ -1,4 +1,4 @@
-importScripts("i18n.js", "capture.js");
+importScripts("i18n.js", "capture.js", "stories-core.js");
 
 const APP = "http://127.0.0.1:47800";
 const DEFAULTS = { cookies: true, youtubeCookies: false, capture: false, button: true, languages: "es,en", buttonClick: "menu" };
@@ -277,6 +277,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       if (msg.type === "overlay-info") {
         const v = await fromVideo(msg, sender);
         return v.direct ? { ok: true, direct: true } : info(v);
+      }
+      if (msg.type === "overlay-story") {
+        // Solo vale la dirección que la página declara si es del mismo sitio que la envía.
+        const same = isHttp(msg.page) && isHttp(sender.url) && new URL(msg.page).origin === new URL(sender.url).origin;
+        const job = dlStories.plan(same ? msg.page : sender.url, msg.media);
+        return job.error ? { ok: false, error: job.error } : send(job);
       }
       if (msg.type === "overlay-image") {
         const url = String(msg.src || "");

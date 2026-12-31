@@ -1,6 +1,6 @@
 const DEFAULTS = {
   button: true, buttonPosition: "tl", buttonSize: "normal", buttonStyle: "solid", buttonColor: "#2563eb", buttonAlways: false, buttonClick: "menu",
-  imageButton: true, trimStyle: "both", cookies: true, youtubeCookies: false, capture: false, languages: "es,en", blockedSites: [],
+  imageButton: true, storyButton: true, trimStyle: "both", cookies: true, youtubeCookies: false, capture: false, languages: "es,en", blockedSites: [],
 };
 const $ = (id) => document.getElementById(id);
 let state;
