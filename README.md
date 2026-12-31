@@ -15,7 +15,7 @@ Sin anuncios, sin cuentas y sin telemetría.
 ![Rust](https://img.shields.io/badge/Rust-egui-dea584)
 ![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-22c55e)
 
-[**Windows**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-Setup.exe) · [**macOS**](https://github.com/adampool15/descargalo/releases/download/v1.10.2/Descargalo-macOS.dmg) (1.10.2) · [**Extensión**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-Extension.zip)
+[**Windows**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-Setup.exe) · [**macOS**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-macOS.dmg) · [**Extensión**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-Extension.zip)
 
 [Capturas](#capturas) · [Instalación](#instalación) · [Cómo funciona](#cómo-funciona) · [Referencias y licencias](docs/REFERENCIAS.md) · [Cambios](CHANGELOG.md) · [Guía MCP](docs/MCP.md) · [Auditoría y hoja de ruta](docs/AUDITORIA.md)
 
