@@ -292,8 +292,11 @@ mod tests {
     #[test]
     fn un_agente_pide_transcripciones_y_solo_lee_las_suyas() {
         crate::test_env();
-        let r = agent_request("https://www.youtube.com/watch?v=x", "transcripcion").unwrap();
+        // Una IP pública escrita tal cual: la prueba no depende del DNS de quien la ejecute.
+        let r = agent_request("https://1.1.1.1/watch?v=x", "transcripcion").unwrap();
         assert_eq!((r.kind.as_str(), r.subs.as_str(), r.agent), ("transcript", "es,en", true));
+        let full = agent_request("https://1.1.1.1/watch?v=x", "completo").unwrap();
+        assert_eq!((full.kind.as_str(), full.quality.as_str(), full.subs.as_str()), ("video", "completo", "es,en"));
         let m = Manager::new();
         let path = std::env::temp_dir().join(format!("dl-agent-{}.txt", std::process::id()));
         std::fs::write(&path, "á".repeat(MAX_TEXT)).unwrap();
