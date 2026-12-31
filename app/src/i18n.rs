@@ -252,6 +252,7 @@ const EN: &[(&str, &str)] = &[
     ("Pausar todo", "Pause all"),
     ("Reanudar todo", "Resume all"),
     ("Salir", "Quit"),
+    ("Instagram no deja leer historias desde la aplicación. Ábrela en tu navegador y usa «Guardar historia».", "Instagram doesn't let the app read stories. Open it in your browser and use “Save story”."),
 ];
 
 /// `choice` es "es", "en" o vacío para usar el idioma del sistema.

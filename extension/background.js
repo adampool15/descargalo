@@ -50,6 +50,12 @@ async function prepare(job) {
 const offline = (e) => (e instanceof TypeError ? "Abre la aplicación Descárgalo e inténtalo de nuevo." : e.message);
 
 async function send(job) {
+  // En una historia de Instagram el único camino que funciona es el botón propio.
+  if (job.kind !== "direct" && dlStories.storyOf(job.url)?.network === "instagram") {
+    const error = "En historias de Instagram usa el botón «Guardar historia»";
+    notify(error);
+    return { ok: false, error };
+  }
   try {
     const { id } = await app("/add", await prepare(job));
     return { ok: true, id };

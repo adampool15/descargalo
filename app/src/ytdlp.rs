@@ -534,9 +534,20 @@ fn run(job: &Job, dir: &Path, generation: u64, url: &str, is_fallback: bool, sub
             None => Ok(false),
             Some(st) if st.success() => Ok(true),
             Some(_) if last.is_empty() => Err("yt-dlp falló sin explicar por qué".into()),
-            Some(_) => Err(last),
+            Some(_) => Err(explain(url, last)),
         }
     })
+}
+
+/// Mensajes de yt-dlp que despistan, cambiados por lo que la persona puede hacer.
+fn explain(url: &str, error: String) -> String {
+    let story = url::Url::parse(url).is_ok_and(|u| {
+        u.host_str().is_some_and(|h| h.trim_start_matches("www.") == "instagram.com") && u.path().starts_with("/stories/")
+    });
+    if story && (error.contains("log in") || error.contains("unreachable")) {
+        return crate::i18n::t("Instagram no deja leer historias desde la aplicación. Ábrela en tu navegador y usa «Guardar historia».").into();
+    }
+    error
 }
 
 fn each_line(r: impl Read, mut f: impl FnMut(&str)) {
@@ -581,6 +592,14 @@ fn parse_line(job: &Job, line: &str, generation: u64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn el_error_de_una_historia_de_instagram_dice_que_hacer() {
+        let e = "ERROR: [instagram:story] 1: You need to log in to access this content.".to_string();
+        assert!(super::explain("https://www.instagram.com/stories/highlights/1/", e.clone()).contains("Guardar historia"));
+        assert_eq!(super::explain("https://www.instagram.com/reels/abc/", e.clone()), e);
+        assert_eq!(super::explain("https://instagram.com.malo.example/stories/a/1/", e.clone()), e);
+    }
+
     use super::*;
 
     #[test]

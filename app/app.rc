@@ -2,8 +2,8 @@
 1 ICON "../installer/descargalo.ico"
 
 1 VERSIONINFO
-FILEVERSION 1,8,0,0
-PRODUCTVERSION 1,8,0,0
+FILEVERSION @VERSION_COMAS@,0
+PRODUCTVERSION @VERSION_COMAS@,0
 FILEOS 0x40004
 FILETYPE 0x1
 BEGIN
@@ -15,8 +15,8 @@ BEGIN
       VALUE "LegalCopyright", "© 2026 Diego Sánchez (Diesan) · https://diesan.pages.dev"
       VALUE "FileDescription", "Descárgalo"
       VALUE "ProductName", "Descárgalo"
-      VALUE "ProductVersion", "1.8.0"
-      VALUE "FileVersion", "1.8.0"
+      VALUE "ProductVersion", "@VERSION@"
+      VALUE "FileVersion", "@VERSION@"
       VALUE "OriginalFilename", "descargalo.exe"
     END
   END

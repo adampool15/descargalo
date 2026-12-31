@@ -19,7 +19,10 @@
       if (!best[el.tagName] || w * h > best[el.tagName].area) best[el.tagName] = { el, area: w * h };
     }
     const found = (best.VIDEO || best.IMG)?.el;
-    return found ? { tag: found.tagName, src: found.currentSrc || found.src } : null;
+    if (!found) return null;
+    // La miniatura y la duración ayudan a reconocer cuál es dentro de una destacada.
+    const poster = found.poster || (found.tagName === "VIDEO" ? best.IMG?.el.currentSrc || "" : "");
+    return { tag: found.tagName, src: found.currentSrc || found.src, poster, duration: found.duration || 0 };
   }
 
   function create() {
@@ -37,9 +40,16 @@
       e.preventDefault();
       e.stopPropagation();
       // Se mira en el momento del clic: la historia avanza sola.
-      const media = onScreen();
+      const page = location.href;
+      let media = onScreen();
       button.textContent = "…";
-      const r = await chrome.runtime.sendMessage({ type: "overlay-story", page: location.href, media }).catch(() => null);
+      let r = null;
+      if (media && dlStories.storyOf(page)?.network === "instagram") {
+        const found = await dlInstagram.find(page, media);
+        if (found.error) r = { ok: false, error: found.error };
+        else media = found;
+      }
+      r ||= await chrome.runtime.sendMessage({ type: "overlay-story", page, media }).catch(() => null);
       button.textContent = r?.ok ? "✓ " + label : t(r?.error || "No se pudo descargar");
       setTimeout(() => (button.textContent = label), r?.ok ? 2500 : 7000);
     });

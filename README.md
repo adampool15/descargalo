@@ -9,7 +9,7 @@
 Aplicación en Rust para Windows y macOS, con extensión para Brave y Chrome.
 Sin anuncios, sin cuentas y sin telemetría.
 
-![Versión](https://img.shields.io/badge/versión-1.10.1-4f46e5)
+![Versión](https://img.shields.io/badge/versión-1.10.2-4f46e5)
 ![Plataforma](https://img.shields.io/badge/Windows%2010%2F11-·%20macOS%2011%2B-0ea5e9)
 [![Compilación](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml/badge.svg)](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml)
 ![Rust](https://img.shields.io/badge/Rust-egui-dea584)

@@ -25,9 +25,13 @@
     if (!story) return { error: "Abre una historia para guardarla" };
     if (!media) return { error: "No veo ninguna historia en pantalla" };
     const title = story.user ? `Historia de ${story.user}` : "Historia";
-    if (/^https?:\/\//.test(media.src || "")) return { kind: "direct", url: media.src, referer: page, title };
-    if (media.tag !== "VIDEO" || story.network === "facebook") return { error: NO_FILE };
-    const url = story.network === "tiktok" ? page.replace("/story/", "/video/") : page;
+    if (/^https?:\/\//.test(media.src || "")) {
+      const id = /\/(\d+)\/?$/.exec(new URL(page).pathname)?.[1] || "";
+      const filename = `${[title, id].filter(Boolean).join(" ")}.${media.tag === "VIDEO" ? "mp4" : "jpg"}`;
+      return { kind: "direct", url: media.src, referer: page, title, filename };
+    }
+    if (media.tag !== "VIDEO" || story.network !== "tiktok") return { error: NO_FILE };
+    const url = page.replace("/story/", "/video/");
     return { kind: "video", url, referer: page, title };
   }
 

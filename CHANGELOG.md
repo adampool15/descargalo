@@ -2,6 +2,12 @@
 
 Numeración: 1.X.0 para entregas con funciones nuevas y 1.X.Y para correcciones pequeñas.
 
+## 1.10.2
+
+- Historias y destacadas de Instagram: ya no fallan con «You need to log in». La extensión pide el archivo a Instagram desde tu pestaña, sin copiar cookies ni pasar por yt-dlp.
+- Los demás botones y la aplicación explican qué hacer con una historia de Instagram.
+- El ejecutable de Windows muestra la versión correcta (decía 1.8.0).
+
 ## 1.10.1
 - El panel de la extensión ya no se queda en "Buscando datos del video" en páginas internas del navegador.
 - Espaciado corregido en la sección de apariencia de la configuración.
