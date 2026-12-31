@@ -11,7 +11,7 @@ fn tools() -> Value {
             "description": "Descarga uno o varios enlaces públicos (archivos o páginas de video) con Descárgalo. Se guardan en la subcarpeta Agentes.",
             "inputSchema": { "type": "object", "required": ["enlaces"], "properties": {
                 "enlaces": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 100 },
-                "calidad": { "type": "string", "enum": ["auto", "archivo", "mejor", "1080", "720", "480", "mp3", "transcripcion"], "description": "auto decide según el enlace; transcripcion guarda en texto los subtítulos del video" }
+                "calidad": { "type": "string", "enum": ["auto", "archivo", "mejor", "1080", "720", "480", "mp3", "transcripcion", "completo"], "description": "auto decide según el enlace; transcripcion guarda en texto los subtítulos del video; completo guarda video, subtítulos y transcripción" }
             } }
         },
         { "name": "estado", "description": "Estado de las descargas pedidas por agentes.", "inputSchema": { "type": "object", "properties": {} } },

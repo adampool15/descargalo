@@ -9,7 +9,7 @@
 Aplicación en Rust para Windows y macOS, con extensión para Brave y Chrome.
 Sin anuncios, sin cuentas y sin telemetría.
 
-![Versión](https://img.shields.io/badge/versión-1.10.2-4f46e5)
+![Versión](https://img.shields.io/badge/versión-1.11.0-4f46e5)
 ![Plataforma](https://img.shields.io/badge/Windows%2010%2F11-·%20macOS%2011%2B-0ea5e9)
 [![Compilación](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml/badge.svg)](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml)
 ![Rust](https://img.shields.io/badge/Rust-egui-dea584)
@@ -68,6 +68,8 @@ Usa torrents y grabaciones solo con contenido que tengas derecho a copiar.
 
 ## Opciones antes de descargar
 
+**Video + subtítulos + transcripción** baja las tres cosas de una vez, en español o inglés, si el sitio tiene subtítulos.
+
 - **Analizar enlace** muestra la duración y los idiomas disponibles.
 - **Recorte** con barra de dos manijas o escribiendo tiempos. **Apartar y marcar otro** baja varios fragmentos.
 - Idioma del audio, subtítulos en archivo o dentro del video, quitar patrocinios y guardar la miniatura.
@@ -76,13 +78,13 @@ Usa torrents y grabaciones solo con contenido que tengas derecho a copiar.
 
 ## Guardar la página (extensión)
 
-Captura de lo visible o de la página completa, copia `.mhtml`, impresión a PDF y lista de archivos (PDF, Office, ZIP y otros). La captura completa cubre el desplazamiento principal de la página; las zonas con desplazamiento propio solo salen en la parte visible.
+Página en un solo HTML (con imágenes, estilos y fuentes dentro, sin scripts ni conexión), página en Markdown, captura de lo visible o de la página completa, copia `.mhtml`, impresión a PDF y lista de archivos (PDF, Office, ZIP y otros). La captura completa cubre el desplazamiento principal de la página; las zonas con desplazamiento propio solo salen en la parte visible.
 
 ## ZIP, hilos y conversión
 
 - **ZIP:** pega el enlace y pulsa **Ver contenido del ZIP**, o usa el clic derecho sobre el enlace. Solo se lee el índice. El servidor debe permitir descargas por partes.
 - **Hilos:** botón **Hilos** o clic derecho **Vigilar este hilo**. Revisa cada 5 minutos como mínimo, sin tus cookies, y guarda en una carpeta por hilo. No sirve para páginas que solo muestran el contenido con JavaScript o tras iniciar sesión.
-- **Convertir:** botón **Convertir**, el de una descarga terminada o arrastra un archivo. Video a MP4, MKV, WebM, MOV o GIF; audio a MP3, M4A, Opus, FLAC, WAV u OGG; imagen a JPG, PNG o WebP. Requiere FFmpeg. Pasar de un formato comprimido a otro pierde algo de calidad.
+- **Convertir:** botón **Convertir**, el de una descarga terminada o arrastra un archivo. Video a MP4, MKV, WebM, MOV o GIF; audio a MP3, M4A, Opus, FLAC, WAV u OGG; imagen a JPG, PNG o WebP. Requiere FFmpeg. Pasar de un formato comprimido a otro pierde algo de calidad. En videos cortos también hay GIF (hasta 60 s), fotogramas JPG (uno por segundo) y cambio de proporción a 9:16, 1:1, 4:5 o 16:9 (hasta 10 min).
 
 ## Control desde el teléfono
 
@@ -114,7 +116,7 @@ Cambia posición, tamaño, estilo y color, déjalo siempre visible, ocúltalo en
 
 ## Agentes de IA (MCP)
 
-Funciona con la app de escritorio de Claude y con Claude Code, usando tu plan y sin clave de API. Actívalo en **Ajustes > Agentes de IA** y sigue la [guía MCP](docs/MCP.md). Viene desactivado y solo permite direcciones públicas.
+Funciona con cualquier agente que admita MCP: Claude, Codex, OpenCode, Cursor, Gemini CLI y otros. Actívalo en **Ajustes > Agentes de IA** y sigue la [guía MCP](docs/MCP.md). Viene desactivado y solo permite direcciones públicas.
 
 ## Comprobar que el archivo es auténtico
 

@@ -1,4 +1,4 @@
-importScripts("i18n.js", "capture.js", "stories-core.js");
+importScripts("i18n.js", "capture.js", "page.js", "stories-core.js");
 
 const APP = "http://127.0.0.1:47800";
 const DEFAULTS = { cookies: true, youtubeCookies: false, capture: false, button: true, languages: "es,en", buttonClick: "menu" };

@@ -1,8 +1,10 @@
-# Usar Descárgalo desde Claude (MCP)
+# Usar Descárgalo desde un agente de IA (MCP)
 
-MCP permite que un asistente de IA use Descárgalo como herramienta. Funciona con tu cuenta y tu plan de Claude, sin clave de API: el asistente corre en tu equipo y habla con la aplicación, también local.
+MCP es el estándar para que un asistente de IA use programas como herramientas. Sirve cualquier cliente que admita servidores locales por `stdio`: la app de escritorio de Claude, Claude Code, Codex, OpenCode, Cursor, Gemini CLI y otros. Descárgalo no pide claves de API; la cuenta o la clave que use cada agente es cosa de ese programa.
 
-**Dónde funciona:** la app de escritorio de Claude, Claude Code y otros clientes MCP locales. **No funciona** desde claude.ai en el navegador ni desde el teléfono, porque no pueden alcanzar un programa de tu equipo.
+**DeepSeek y otros modelos:** un modelo no ejecuta herramientas por sí mismo. Úsalo dentro de un cliente con MCP que permita elegirlo (por ejemplo OpenCode).
+
+**No funciona** desde un chat en el navegador o el teléfono, porque no pueden alcanzar un programa de tu equipo.
 
 ## 1. Activar
 
@@ -10,12 +12,16 @@ En Descárgalo: **Ajustes > Agentes de IA > Permitir agentes de IA (MCP)**.
 
 ## 2. Conectar
 
-### App de escritorio de Claude
-1. En Claude abre **Ajustes > Desarrollador > Editar configuración**.
-2. En Descárgalo pulsa **Copiar configuración** y pégala en `claude_desktop_config.json`. Si ya tienes otros servidores, añade solo la entrada `descargalo` dentro de `mcpServers`.
-3. Cierra Claude del todo y ábrelo de nuevo.
+El programa es `descargalo` y su argumento es `mcp`. En Windows la ruta es `C:\Users\TU_USUARIO\AppData\Local\Programs\Descargalo\descargalo.exe`.
 
-En Windows se ve así (cambia `TU_USUARIO`):
+### Claude (escritorio), Cursor, Gemini CLI
+**Copiar configuración** en Descárgalo y pégala en el archivo del cliente:
+
+| Cliente | Archivo |
+|---|---|
+| Claude de escritorio | `claude_desktop_config.json` (Ajustes > Desarrollador > Editar configuración) |
+| Cursor | `~/.cursor/mcp.json` |
+| Gemini CLI | `~/.gemini/settings.json` |
 
 ```json
 {
@@ -29,19 +35,43 @@ En Windows se ve así (cambia `TU_USUARIO`):
 ```
 
 ### Claude Code
-En Descárgalo pulsa **Copiar orden** y ejecútala en la terminal. En PowerShell:
-
 ```powershell
 claude mcp add --scope user descargalo -- "$env:LOCALAPPDATA\Programs\Descargalo\descargalo.exe" mcp
 ```
 
-Comprueba con `claude mcp list`.
+### Codex
+```powershell
+codex mcp add descargalo -- "$env:LOCALAPPDATA\Programs\Descargalo\descargalo.exe" mcp
+```
+
+O en `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.descargalo]
+command = 'C:\Users\TU_USUARIO\AppData\Local\Programs\Descargalo\descargalo.exe'
+args = ["mcp"]
+```
+
+### OpenCode
+En `opencode.json`. En versiones 1.x:
+
+```json
+{ "mcp": { "descargalo": { "type": "local", "command": ["C:\\ruta\\descargalo.exe", "mcp"], "enabled": true } } }
+```
+
+En versiones 2.x:
+
+```json
+{ "mcp": { "servers": { "descargalo": { "type": "local", "command": ["C:\\ruta\\descargalo.exe", "mcp"] } } } }
+```
+
+Las rutas y formatos vienen de la documentación de cada programa y pueden cambiar. El servidor cumple el protocolo, pero no se ha probado con todos estos clientes.
 
 ## 3. Herramientas
 
 | Herramienta | Qué hace |
 |---|---|
-| `descargar` | De 1 a 100 enlaces. Calidad: `auto`, `archivo`, `mejor`, `1080`, `720`, `480`, `mp3` o `transcripcion` |
+| `descargar` | De 1 a 100 enlaces. Calidad: `auto`, `archivo`, `mejor`, `1080`, `720`, `480`, `mp3`, `transcripcion` o `completo` (video, subtítulos y transcripción) |
 | `estado` | Avance de las descargas pedidas por agentes |
 | `leer_transcripcion` | Texto de una transcripción terminada (hasta 100 000 bytes) |
 | `cancelar` | Cancela una descarga de un agente |

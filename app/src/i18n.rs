@@ -216,10 +216,7 @@ const EN: &[(&str, &str)] = &[
     ("Actualizar yt-dlp automáticamente", "Update yt-dlp automatically"),
     ("Actualizar ahora", "Update now"),
     ("Permitir agentes de IA (MCP)", "Allow AI agents (MCP)"),
-    ("Funciona con tu plan de Claude: la app de escritorio de Claude o Claude Code usan Descárgalo como herramienta. No hace falta clave de API.", "Works with your Claude plan: the Claude desktop app or Claude Code use Descárgalo as a tool. No API key needed."),
     ("Solo pueden pedir descargas de Internet, ver las suyas, leer sus transcripciones y cancelarlas. No borran ni abren tus archivos.", "They can only request Internet downloads, see their own, read their transcripts and cancel them. They can't delete or open your files."),
-    ("App de escritorio de Claude", "Claude desktop app"),
-    ("Ajustes > Desarrollador > Editar configuración. Pega esto, guarda y reinicia Claude.", "Settings > Developer > Edit config. Paste this, save and restart Claude."),
     ("Copiar configuración", "Copy configuration"),
     ("Ejecuta una vez en la terminal:", "Run once in the terminal:"),
     ("Copiar orden", "Copy command"),
@@ -253,6 +250,16 @@ const EN: &[(&str, &str)] = &[
     ("Reanudar todo", "Resume all"),
     ("Salir", "Quit"),
     ("Instagram no deja leer historias desde la aplicación. Ábrela en tu navegador y usa «Guardar historia».", "Instagram doesn't let the app read stories. Open it in your browser and use “Save story”."),
+    ("Video + subtítulos + transcripción", "Video + subtitles + transcript"),
+    ("Fotogramas (JPG)", "Frames (JPG)"),
+    ("Proporción, con fondo desenfocado", "Aspect ratio, blurred background"),
+    ("Proporción, recortando los bordes", "Aspect ratio, cropping edges"),
+    ("Imágenes del video", "Images from the video"),
+    ("Este video no tiene subtítulos, así que no hay transcripción", "This video has no subtitles, so there is no transcript"),
+    ("Funciona con cualquier agente que admita MCP: Claude, Codex, OpenCode, Cursor, Gemini CLI y otros. Descárgalo no pide claves de API.", "Works with any agent that supports MCP: Claude, Codex, OpenCode, Cursor, Gemini CLI and others. Descárgalo asks for no API keys."),
+    ("Claude, Cursor, Gemini CLI y otros", "Claude, Cursor, Gemini CLI and others"),
+    ("Pega esto en el archivo de servidores MCP del programa (mcpServers) y reinícialo.", "Paste this into the program's MCP servers file (mcpServers) and restart it."),
+    ("El formato cambia según la versión: está en la guía.", "The format depends on the version: see the guide."),
 ];
 
 /// `choice` es "es", "en" o vacío para usar el idioma del sistema.

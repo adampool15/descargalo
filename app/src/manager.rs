@@ -226,7 +226,10 @@ impl Manager {
         history::write_atomic(&p, &serde_json::to_vec_pretty(&c).unwrap_or_default());
     }
 
-    pub fn add(self: &Arc<Self>, req: Request) -> Result<u64, String> {
+    pub fn add(self: &Arc<Self>, mut req: Request) -> Result<u64, String> {
+        if req.quality == "completo" && req.subs.is_empty() {
+            req.subs = "es,en".into();
+        }
         match req.kind.as_str() {
             "text" if !req.text.is_empty() => {}
             // Abre conexiones con desconocidos: solo lo decide la persona.
@@ -264,7 +267,7 @@ impl Manager {
             return Err("No se puede convertir ese archivo a ese formato".into());
         }
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        Ok(self.enqueue(Request { kind: "convert".into(), url: path.display().to_string(), quality: format.into(), title: format!("{name} a {}", format.to_uppercase()), ..Default::default() }, false))
+        Ok(self.enqueue(Request { kind: "convert".into(), url: path.display().to_string(), quality: format.into(), title: format!("{name} a {}", crate::convert::label(format)), ..Default::default() }, false))
     }
 
     pub fn take_id(&self) -> u64 {

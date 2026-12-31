@@ -27,8 +27,9 @@ use std::time::{Duration, Instant};
 
 const ICON: &[u8] = include_bytes!("../../extension/icon128.png");
 
-const MODES: [(&str, &str, &str); 14] = [
+const MODES: [(&str, &str, &str); 15] = [
     ("Video, mejor calidad", "video", ""),
+    ("Video + subtítulos + transcripción", "video", "completo"),
     ("Video 2160p (4K)", "video", "2160"),
     ("Video 1440p", "video", "1440"),
     ("Video 1080p", "video", "1080"),

@@ -6,6 +6,11 @@ const SECTIONS: [&str; 5] = ["General", "Descargas", "Agentes de IA", "Teléfono
 pub(super) const REPOSITORY: &str = "https://github.com/adampool15/descargalo";
 
 /// Orden para registrar el servidor MCP en Claude Code.
+fn codex_command() -> String {
+    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "descargalo".into());
+    format!("codex mcp add descargalo -- \"{exe}\" mcp")
+}
+
 fn claude_code_command() -> String {
     let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "descargalo".into());
     format!("claude mcp add --scope user descargalo -- \"{exe}\" mcp")
@@ -108,23 +113,28 @@ impl App {
 
     fn agents(&mut self, ui: &mut egui::Ui, c: &mut crate::manager::Config) -> bool {
         let changed = theme::checkbox(ui, true, &mut c.agents, t("Permitir agentes de IA (MCP)")).changed();
-        note(ui, t("Funciona con tu plan de Claude: la app de escritorio de Claude o Claude Code usan Descárgalo como herramienta. No hace falta clave de API."));
+        note(ui, t("Funciona con cualquier agente que admita MCP: Claude, Codex, OpenCode, Cursor, Gemini CLI y otros. Descárgalo no pide claves de API."));
         note(ui, t("Solo pueden pedir descargas de Internet, ver las suyas, leer sus transcripciones y cancelarlas. No borran ni abren tus archivos."));
         if !c.agents {
             return changed;
         }
         ui.add_space(8.0);
-        ui.label(RichText::new(t("App de escritorio de Claude")).strong());
-        note(ui, t("Ajustes > Desarrollador > Editar configuración. Pega esto, guarda y reinicia Claude."));
+        ui.label(RichText::new(t("Claude, Cursor, Gemini CLI y otros")).strong());
+        note(ui, t("Pega esto en el archivo de servidores MCP del programa (mcpServers) y reinícialo."));
         if ui.button(t("Copiar configuración")).clicked() {
             ui.ctx().copy_text(mcp_config());
         }
-        ui.add_space(8.0);
-        ui.label(RichText::new("Claude Code").strong());
-        note(ui, t("Ejecuta una vez en la terminal:"));
-        if ui.button(t("Copiar orden")).clicked() {
-            ui.ctx().copy_text(claude_code_command());
+        for (name, command) in [("Claude Code", claude_code_command()), ("Codex", codex_command())] {
+            ui.add_space(8.0);
+            ui.label(RichText::new(name).strong());
+            note(ui, t("Ejecuta una vez en la terminal:"));
+            if ui.button(format!("{} ({name})", t("Copiar orden"))).clicked() {
+                ui.ctx().copy_text(command);
+            }
         }
+        ui.add_space(8.0);
+        ui.label(RichText::new("OpenCode").strong());
+        note(ui, t("El formato cambia según la versión: está en la guía."));
         ui.add_space(8.0);
         note(ui, t("Después pide, por ejemplo: \"Baja la transcripción de este video y resúmela\"."));
         ui.hyperlink_to(t("Guía completa"), format!("{REPOSITORY}/blob/main/docs/MCP.md"));

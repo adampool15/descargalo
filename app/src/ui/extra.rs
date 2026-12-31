@@ -229,12 +229,13 @@ impl App {
             ui.add(egui::Label::new(RichText::new(name).strong()).truncate());
             ui.label(RichText::new(t("Se crea un archivo nuevo junto al original, que no se toca.")).small().color(palette(ui.ctx()).muted));
             let targets = crate::convert::targets(&path);
-            for (title, group) in [("Video", &crate::convert::VIDEO[..]), (t("Solo audio"), &crate::convert::AUDIO[..]), (t("Imagen"), &crate::convert::IMAGE[..])] {
+            let frames = [crate::convert::FRAMES];
+            for (title, group) in [("Video", &crate::convert::VIDEO[..]), (t("Solo audio"), &crate::convert::AUDIO[..]), (t("Imagen"), &crate::convert::IMAGE[..]), (t("Proporción, con fondo desenfocado"), &crate::convert::PADDED[..]), (t("Proporción, recortando los bordes"), &crate::convert::CROPPED[..]), (t("Imágenes del video"), &frames[..])] {
                 if group.iter().any(|f| targets.contains(f)) {
                     ui.label(RichText::new(title).color(palette(ui.ctx()).muted));
                     ui.horizontal_wrapped(|ui| {
                         for format in group.iter().filter(|f| targets.contains(f)) {
-                            if ui.button(format.to_uppercase()).clicked() {
+                            if ui.button(crate::convert::label(format)).clicked() {
                                 chosen = Some(*format);
                             }
                         }

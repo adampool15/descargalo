@@ -82,12 +82,12 @@ pub fn agent_request(url: &str, quality: &str) -> Result<crate::job::Request, St
         "mp3" => ("audio", "mp3"),
         "archivo" => ("direct", ""),
         "transcripcion" => ("transcript", ""),
-        "1080" | "720" | "480" => ("video", quality),
+        "completo" | "1080" | "720" | "480" => ("video", quality),
         "mejor" => ("video", ""),
         _ if crate::batch::is_file(parsed.as_str()) => ("direct", ""),
         _ => ("video", ""),
     };
-    let subs = if kind == "transcript" { "es,en".into() } else { String::new() };
+    let subs = if kind == "transcript" || quality == "completo" { "es,en".into() } else { String::new() };
     Ok(crate::job::Request { subs, kind: kind.into(), url: url.into(), quality: quality.into(), folder: "Agentes".into(), agent: true, ..Default::default() })
 }
 

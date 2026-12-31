@@ -201,6 +201,7 @@
       menu.append(item(t("Video original"), "", "video", ""));
     } else {
       menu.append(item(t("Mejor calidad"), "", "video", ""));
+      menu.append(item(t("Video + subtítulos + transcripción"), "", "video", "completo"));
       if (info?.ok && info.qualities.length) {
         for (const q of info.qualities) menu.append(item(`${q.height}p`, mb(q.size), "video", q.height));
       } else if (info === undefined) {

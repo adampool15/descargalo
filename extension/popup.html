@@ -95,7 +95,7 @@
 <h2>Contenido</h2>
 <div class="chips"><button id="text">Guardar texto</button><button id="scan" class="primary">Analizar página</button><button id="playlist">Ver lista de reproducción</button></div>
 <h2>Guardar la página</h2>
-<div class="chips" id="captures"><button data-capture="visible">Capturar lo visible</button><button data-capture="full">Capturar página completa</button><button id="mhtml">Página web (.mhtml)</button><button id="pdf" title="Abre el diálogo de impresión: elige Guardar como PDF">Imprimir a PDF</button></div>
+<div class="chips" id="captures"><button data-capture="visible">Capturar lo visible</button><button data-capture="full">Capturar página completa</button><button data-capture="html">Página en un solo HTML</button><button data-capture="markdown">Página en Markdown</button><button id="mhtml">Página web (.mhtml)</button><button id="pdf" title="Abre el diálogo de impresión: elige Guardar como PDF">Imprimir a PDF</button></div>
 </details>
 
 <div id="listBox" hidden>
@@ -103,7 +103,7 @@
   <div class="tools">
     <button id="listAll">Seleccionar todos</button><button id="listNone">Quitar selección</button>
     <select id="listFormat" aria-label="Formato de la lista">
-      <option value="video:">Mejor calidad</option><option value="video:1080">1080p</option><option value="video:720">720p</option>
+      <option value="video:">Mejor calidad</option><option value="video:completo">Video + subtítulos + transcripción</option><option value="video:1080">1080p</option><option value="video:720">720p</option>
       <option value="video:480">480p</option><option value="audio:mp3">MP3</option>
     </select>
     <button class="primary" id="listGo">Descargar</button>
@@ -128,7 +128,7 @@
   <textarea id="links" rows="3" placeholder="Un enlace por línea. Rangos: foto[01-20].jpg" aria-label="Enlaces"></textarea>
   <div class="tools">
     <select id="linksFormat" aria-label="Formato">
-      <option value="direct:">Archivo directo</option><option value="video:">Video, mejor calidad</option>
+      <option value="direct:">Archivo directo</option><option value="video:">Video, mejor calidad</option><option value="video:completo">Video + subtítulos + transcripción</option>
       <option value="video:720">Video 720p</option><option value="audio:mp3">MP3</option>
     </select>
     <button class="primary" id="linksGo">Descargar todos</button>

@@ -97,6 +97,22 @@ async function captureFull(tab) {
   return { ok: true, message: cut ? "Guardada. La página era muy larga y se recortó" : t("Página completa guardada") };
 }
 
+async function saveHtml(tab) {
+  const snap = await run(tab.id, snapshotPage);
+  const origin = new URL(tab.url).origin;
+  // La sesión solo viaja al mismo sitio: así no se guardan cosas privadas de otros dominios.
+  const load = (url) => fetch(url, { credentials: new URL(url).origin === origin ? "include" : "omit", signal: AbortSignal.timeout(15000) });
+  const { html, missing } = await assemblePage(snap, load);
+  await save(await dataUrl(new Blob([html], { type: "text/html" })), tab.title, "html");
+  return { ok: true, message: missing ? t("Página guardada. Algunos recursos no se pudieron incluir") : t("Página guardada") };
+}
+
+async function saveMarkdown(tab) {
+  const text = await run(tab.id, markdownPage);
+  await save(await dataUrl(new Blob([text], { type: "text/markdown" })), tab.title, "md");
+  return { ok: true, message: t("Página guardada") };
+}
+
 let busy = false;
 /** Una captura a la vez: dos a la vez se pisarían el desplazamiento. */
 async function capture(mode, tabId) {
@@ -104,7 +120,7 @@ async function capture(mode, tabId) {
   busy = true;
   try {
     const tab = await chrome.tabs.get(tabId);
-    const action = { visible: captureVisible, full: captureFull }[mode];
+    const action = { visible: captureVisible, full: captureFull, html: saveHtml, markdown: saveMarkdown }[mode];
     return await action(tab);
   } catch (e) {
     return { ok: false, error: t("No se pudo: ") + e.message };

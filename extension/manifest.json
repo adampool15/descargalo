@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Descárgalo",
-  "version": "1.10.2",
+  "version": "1.11.0",
   "author": "Diesan",
   "homepage_url": "https://diesan.pages.dev",
   "description": "Descarga video, audio, imágenes y texto. Funciona sola con archivos directos; con la aplicación Descárgalo, con todo lo demás.",

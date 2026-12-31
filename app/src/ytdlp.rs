@@ -131,6 +131,9 @@ pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> 
     let ok = attempt(job, &tmp, generation)?;
     if ok {
         publish(job, &tmp, dir)?;
+        if job.req.quality == "completo" {
+            add_transcript(job);
+        }
     }
     Ok(ok)
 }
@@ -140,22 +143,44 @@ fn transcript(job: &Job, tmp: &Path, dir: &Path, generation: u64) -> Result<bool
     if !run(job, tmp, generation, &job.req.url, false, true)? {
         return Ok(false);
     }
-    let wanted: Vec<&str> = job.req.subs.split(',').map(str::trim).filter(|l| !l.is_empty()).collect();
-    let mut files: Vec<PathBuf> = std::fs::read_dir(tmp).map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "srt")).collect()).unwrap_or_default();
-    // "Video.es.srt": se elige según el orden de idiomas pedido.
-    let language = |p: &Path| p.file_stem().and_then(|s| Path::new(s).extension()).and_then(|e| e.to_str()).unwrap_or("").to_string();
-    files.sort_by_key(|p| {
-        let l = language(p);
-        (wanted.iter().position(|w| l == *w || l.starts_with(&format!("{w}-"))).unwrap_or(wanted.len()), l)
-    });
-    let source = files.first().ok_or("El sitio no tiene subtítulos en esos idiomas, así que no hay transcripción")?;
-    let text = crate::transcript::from_srt(&std::fs::read_to_string(source).map_err(|e| e.to_string())?);
+    let source = preferred_srt(tmp, "", &job.req.subs).ok_or("El sitio no tiene subtítulos en esos idiomas, así que no hay transcripción")?;
+    let text = crate::transcript::from_srt(&std::fs::read_to_string(&source).map_err(|e| e.to_string())?);
     let stem = source.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "transcripcion".into());
     let path = crate::util::reserve(dir, &format!("{stem}.txt")).map_err(|e| e.to_string())?;
     std::fs::write(&path, &text).map_err(|e| format!("No pude guardar la transcripción: {e}"))?;
     remove_staging(tmp);
     finish(job, path, text.len() as u64, String::new());
     Ok(true)
+}
+
+/// El .srt de `dir` que empieza por `prefix`, según el orden de idiomas pedido ("Video.es.srt").
+fn preferred_srt(dir: &Path, prefix: &str, langs: &str) -> Option<PathBuf> {
+    let wanted: Vec<&str> = langs.split(',').map(str::trim).filter(|l| !l.is_empty()).collect();
+    let language = |p: &Path| p.file_stem().and_then(|s| Path::new(s).extension()).and_then(|e| e.to_str()).unwrap_or("").to_string();
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "srt") && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(prefix)))
+        .min_by_key(|p| {
+            let l = language(p);
+            (wanted.iter().position(|w| l == *w || l.starts_with(&format!("{w}-"))).unwrap_or(wanted.len()), l)
+        })
+}
+
+/// Junto al video, el texto corrido de sus subtítulos. Si no tiene, el video queda igual.
+fn add_transcript(job: &Job) {
+    let Some(video) = job.info.lock().unwrap().path.clone() else { return };
+    let (Some(dir), Some(stem)) = (video.parent(), video.file_stem().map(|s| s.to_string_lossy().into_owned())) else { return };
+    let saved = preferred_srt(dir, &format!("{stem}."), &job.req.subs)
+        .and_then(|srt| std::fs::read_to_string(srt).ok())
+        .and_then(|srt| {
+            let path = crate::util::reserve(dir, &format!("{stem}.txt")).ok()?;
+            std::fs::write(path, crate::transcript::from_srt(&srt)).ok()
+        });
+    if saved.is_none() {
+        job.info.lock().unwrap().message = crate::i18n::t("Este video no tiene subtítulos, así que no hay transcripción").into();
+    }
 }
 
 fn remove_staging(tmp: &Path) {
@@ -601,6 +626,22 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn el_video_completo_lleva_su_transcripcion() {
+        let dir = std::env::temp_dir().join(format!("dl-completo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let video = dir.join("Charla [720p].mp4");
+        std::fs::write(&video, b"x").unwrap();
+        for (lang, text) in [("en", "hello"), ("es", "hola")] {
+            std::fs::write(dir.join(format!("Charla [720p].{lang}.srt")), format!("1\n00:00:00,000 --> 00:00:01,000\n{text}\n")).unwrap();
+        }
+        let job = Job::new(1, Request { kind: "video".into(), quality: "completo".into(), subs: "es,en".into(), ..Default::default() });
+        job.info.lock().unwrap().path = Some(video);
+        add_transcript(&job);
+        assert_eq!(std::fs::read_to_string(dir.join("Charla [720p].txt")).unwrap(), "hola");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn audio_en_otro_idioma_con_respaldo() {

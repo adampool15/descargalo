@@ -193,7 +193,7 @@ const extras = () => ({
 });
 
 function qualityButtons(info, page) {
-  const options = [[t("Mejor calidad"), "", 0]];
+  const options = [[t("Mejor calidad"), "", 0], [t("Video + subtítulos + transcripción"), "completo", 0]];
   if (info?.ok && info.qualities.length) options.push(...info.qualities.map((q) => [`${q.height}p`, String(q.height), q.size]));
   else options.push(["1080p", "1080"], ["720p", "720"], ["480p", "480"]);
   $("qualities").replaceChildren(...options.map(([text, quality, bytes], i) => {
@@ -366,7 +366,7 @@ async function init() {
   const shown = (onlyChecked) => [...$("found").children].filter((d) => !d.hidden && (!onlyChecked || d.firstChild.checked)).map((d) => d.job);
   for (const button of $("captures").querySelectorAll("[data-capture]")) {
     button.onclick = async () => {
-      msg(button.dataset.capture === "full" ? "Capturando... no cambies de pestaña" : t("Guardando..."));
+      msg(t(button.dataset.capture === "full" ? "Capturando... no cambies de pestaña" : "Guardando..."));
       const r = await bg({ type: "capture", mode: button.dataset.capture, tabId: tab.id });
       msg(r.ok ? r.message : r.error);
     };

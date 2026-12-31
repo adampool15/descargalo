@@ -1,5 +1,9 @@
 // Textos en inglés. La clave es el texto en español: si falta una traducción, la prueba i18n falla.
 const EN = {
+  "Video + subtítulos + transcripción": "Video + subtitles + transcript",
+  "Página en un solo HTML": "Single-file HTML page",
+  "Página en Markdown": "Page as Markdown",
+  "Página guardada. Algunos recursos no se pudieron incluir": "Page saved. Some resources could not be included",
   "La grabación va en tiempo real. El contenido protegido (DRM) sale en negro.": "Recording runs in real time. Protected (DRM) content comes out black.",
   "⏹ Detener grabación": "⏹ Stop recording",
   "⏺ Grabar esta pestaña": "⏺ Record this tab",

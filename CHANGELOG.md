@@ -2,6 +2,13 @@
 
 Numeración: 1.X.0 para entregas con funciones nuevas y 1.X.Y para correcciones pequeñas.
 
+## 1.11.0
+
+- **Video + subtítulos + transcripción** en una sola descarga, desde la aplicación, la extensión, el botón sobre el video y los agentes.
+- Videos cortos: GIF con mejor color, fotogramas en JPG y cambio de proporción (9:16, 1:1, 4:5, 16:9) con fondo desenfocado o recortando.
+- Extensión: guardar la página en un solo HTML o en Markdown. El HTML no ejecuta código ni se conecta a internet, y no guarda lo escrito en formularios.
+- MCP para cualquier agente de IA (Claude, Codex, OpenCode, Cursor, Gemini CLI), no solo Claude.
+
 ## 1.10.2
 
 - Historias y destacadas de Instagram: ya no fallan con «You need to log in». La extensión pide el archivo a Instagram desde tu pestaña, sin copiar cookies ni pasar por yt-dlp.
