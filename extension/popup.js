@@ -402,6 +402,7 @@ async function init() {
   await refresh();
   setInterval(refresh, 1000);
   if (/^https?:/.test(tab.url)) videoCard(items.find((i) => i.type === "HLS" || i.type === "DASH"));
+  else $("title").closest(".card").hidden = true; // en páginas internas no hay video que mostrar
 }
 dlReady.then(() => (translatePage(document), init()));
 

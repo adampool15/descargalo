@@ -2,6 +2,11 @@
 
 Numeración: 1.X.0 para entregas con funciones nuevas y 1.X.Y para correcciones pequeñas.
 
+## 1.10.1
+- El panel de la extensión ya no se queda en "Buscando datos del video" en páginas internas del navegador.
+- Espaciado corregido en la sección de apariencia de la configuración.
+- README con capturas nuevas y página de referencias con las licencias.
+
 ## 1.10.0
 - Descargas a prueba de cortes: los datos se fuerzan a disco, se espera a que vuelva la red, se reanuda al abrir y las partes se reparten sobre la marcha.
 - Descargas privadas con carpeta propia, con PIN o solo ocultas, dentro de Herramientas. No salen en la pantalla principal, la extensión, el teléfono ni los agentes. Los archivos no se cifran.

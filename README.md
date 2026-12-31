@@ -9,7 +9,7 @@
 Aplicación en Rust para Windows y macOS, con extensión para Brave y Chrome.
 Sin anuncios, sin cuentas y sin telemetría.
 
-![Versión](https://img.shields.io/badge/versión-1.10.0-4f46e5)
+![Versión](https://img.shields.io/badge/versión-1.10.1-4f46e5)
 ![Plataforma](https://img.shields.io/badge/Windows%2010%2F11-·%20macOS%2011%2B-0ea5e9)
 [![Compilación](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml/badge.svg)](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml)
 ![Rust](https://img.shields.io/badge/Rust-egui-dea584)
@@ -17,11 +17,24 @@ Sin anuncios, sin cuentas y sin telemetría.
 
 [**Windows**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-Setup.exe) · [**macOS**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-macOS.dmg) · [**Extensión**](https://github.com/adampool15/descargalo/releases/latest/download/Descargalo-Extension.zip)
 
-[Instalación](#instalación) · [Cambios](CHANGELOG.md) · [Guía MCP](docs/MCP.md) · [Auditoría y hoja de ruta](docs/AUDITORIA.md)
+[Capturas](#capturas) · [Instalación](#instalación) · [Cómo funciona](#cómo-funciona) · [Referencias y licencias](docs/REFERENCIAS.md) · [Cambios](CHANGELOG.md) · [Guía MCP](docs/MCP.md) · [Auditoría y hoja de ruta](docs/AUDITORIA.md)
 
 <img src="docs/aplicacion.png" width="760" alt="Ventana principal de Descárgalo">
 
 </div>
+
+## Capturas
+
+| Aplicación | Herramientas |
+|:---:|:---:|
+| <img src="docs/aplicacion.png" width="420" alt="Lista de descargas en modo oscuro"> | <img src="docs/herramientas.png" width="420" alt="Menú de herramientas: convertir, torrent, privadas y vigilar páginas"> |
+| Avance por partes, velocidad y tiempo restante | Convertir, torrents, descargas privadas y páginas vigiladas |
+
+| Guardar historia | Panel de la extensión |
+|:---:|:---:|
+| <img src="docs/historias.png" width="420" alt="Botón Guardar historia en una página de demostración"> | <img src="docs/panel.png" width="240" alt="Panel de la extensión con historial y grabación"> |
+
+Las capturas usan archivos y páginas de demostración.
 
 ## Qué hace
 
@@ -143,10 +156,16 @@ Descomprime `Descargalo-Extension.zip` y cárgalo como en el paso 3 de Windows.
 
 ## Cómo funciona
 
-```
-Página web ──► Extensión (Manifest V3) ──► 127.0.0.1:47800 ──► Aplicación (Rust)
-                      │                                             ├─ Descargador propio
-                      └─► Descargas del navegador (sin la app)      └─ yt-dlp + FFmpeg
+```mermaid
+flowchart LR
+  P[Página web] --> E[Extensión Manifest V3]
+  E -->|127.0.0.1:47800| A[Aplicación en Rust]
+  E -->|sin la app| N[Descargas del navegador]
+  A --> D[Descargador propio por partes]
+  A --> Y[yt-dlp + FFmpeg + Deno]
+  A --> T[Torrents con librqbit]
+  M[Agente de IA, MCP] -.opcional.-> A
+  F[Teléfono en tu red] -.opcional.-> A
 ```
 
 La aplicación escucha en tu equipo y acepta peticiones de esta extensión y, si los activas, de agentes de IA o de tu teléfono. No hay telemetría. Las cookies se usan para descargar lo que tú pides. Solo se guardan, cifradas, las de descargas sin terminar (DPAPI en Windows, Llavero en macOS) y se puede desactivar en Ajustes.
@@ -169,9 +188,10 @@ Pruebas automáticas en Linux y macOS, y pruebas manuales en Linux con páginas 
 
 ## Hoja de ruta
 
-1. Pruebas en equipos y sitios reales.
-2. Versión para Firefox e interfaz en inglés.
+1. Probar en equipos, navegadores y redes reales.
+2. Versión para Firefox.
 3. Certificado de firma para Windows y notarización en Mac.
+4. Conexión nativa entre extensión y aplicación (pospuesta).
 
 El detalle y el porqué están en [docs/AUDITORIA.md](docs/AUDITORIA.md).
 
@@ -181,7 +201,15 @@ Descarga solo contenido propio, libre o para el que tengas permiso. Respeta los 
 
 ## Créditos y licencia
 
-Usa [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org), [Deno](https://deno.com) y [egui](https://github.com/emilk/egui). Cada uno tiene su propia licencia.
+| Componente | Para qué | Licencia | ¿Va en el instalador? |
+|---|---|---|---|
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Videos de sitios | Unlicense (ejecutables: GPLv3+) | No, se instala aparte |
+| [FFmpeg](https://ffmpeg.org), [compilación de gyan.dev](https://www.gyan.dev/ffmpeg/builds/) | Unir, recortar y convertir | GPL-3.0 | No, se instala aparte |
+| [Deno](https://deno.com) | Motor de JavaScript que usa yt-dlp | MIT | No, se instala aparte |
+| [egui / eframe](https://github.com/emilk/egui) | Interfaz | MIT o Apache-2.0 | Sí |
+| [librqbit](https://github.com/ikatson/rqbit) | Torrents | Apache-2.0 | Sí |
+
+La lista completa, con cada biblioteca, herramienta y proyecto consultado, está en [docs/REFERENCIAS.md](docs/REFERENCIAS.md).
 
 Creado por **Diego Sánchez (Diesan)** · [diesan.pages.dev](https://diesan.pages.dev). Desde la 1.7.0 se publica con licencia [GPL-3.0](LICENSE): puedes usarlo y modificarlo, y si distribuyes una versión modificada debes publicar su código con la misma licencia. Las versiones hasta la 1.6.0 siguen siendo MIT.
 

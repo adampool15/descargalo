@@ -989,7 +989,7 @@ dependencies = [
 
 [[package]]
 name = "descargalo"
-version = "1.10.0"
+version = "1.10.1"
 dependencies = [
  "arboard",
  "chacha20poly1305",
