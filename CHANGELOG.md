@@ -8,6 +8,7 @@ Numeración: 1.X.0 para entregas con funciones nuevas y 1.X.Y para correcciones 
 - Videos cortos: GIF con mejor color, fotogramas en JPG y cambio de proporción (9:16, 1:1, 4:5, 16:9) con fondo desenfocado o recortando.
 - Extensión: guardar la página en un solo HTML o en Markdown. El HTML no ejecuta código ni se conecta a internet, y no guarda lo escrito en formularios.
 - MCP para cualquier agente de IA (Claude, Codex, OpenCode, Cursor, Gemini CLI), no solo Claude.
+- Esta versión se publica para Windows y la extensión. macOS sigue en la 1.10.2.
 
 ## 1.10.2
 
