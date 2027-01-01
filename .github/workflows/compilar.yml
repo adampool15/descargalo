@@ -19,6 +19,8 @@ jobs:
       - run: node app/tests/idiomas.mjs
       - run: node app/tests/historias.mjs
       - run: node app/tests/pagina.mjs
+      - run: npm install --no-save --no-package-lock --ignore-scripts playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
       - run: node app/tests/boton.mjs
   # Pruebas nativas: el cifrado de cookies usa DPAPI, que solo existe en Windows.
   windows-pruebas:
