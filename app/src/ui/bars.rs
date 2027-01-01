@@ -65,7 +65,7 @@ impl App {
             ui.add(egui::Image::new(&self.logo).fit_to_exact_size(vec2(32.0, 32.0)));
             ui.label(RichText::new("descárgalo").size(21.0).strong());
             ui.add_space(8.0);
-            let field_width = (ui.available_width() - 420.0).max(140.0);
+            let field_width = (ui.available_width() - 540.0).max(140.0);
             let field = ui.add(
                 egui::TextEdit::singleline(&mut self.url)
                     .hint_text(RichText::new(t("Pega uno o varios enlaces")).color(palette(ui.ctx()).muted))
@@ -83,6 +83,11 @@ impl App {
             }
             if ui.button(t("Lote")).on_hover_text(t("Muchos enlaces a la vez, rangos o un archivo .txt")).clicked() {
                 self.batch = Some(std::mem::take(&mut self.url).split_whitespace().collect::<Vec<_>>().join("\n"));
+            }
+            let full = self.manager.config.lock().unwrap().view == "completa";
+            let name = if full { t("Vista: Completa") } else { t("Vista: Simple") };
+            if ui.button(name).on_hover_text(t("Cambiar entre la vista completa y la simple")).clicked() {
+                self.set_view(if full { "simple" } else { "completa" });
             }
             let dark = ui.visuals().dark_mode;
             let (icon, tip) = if dark { ("☀", t("Cambiar a modo claro")) } else { ("🌙", t("Cambiar a modo oscuro")) };

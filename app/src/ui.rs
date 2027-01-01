@@ -1,5 +1,6 @@
 mod bars;
 mod extra;
+mod full;
 mod finish;
 mod help;
 mod list;
@@ -64,6 +65,9 @@ struct App {
     section: usize,
     help: bool,
     search: String,
+    /// Vista completa: categoría elegida y orden de la lista.
+    category: usize,
+    sort: usize,
     notice: String,
     selecting: bool,
     selected: HashSet<u64>,
@@ -212,6 +216,8 @@ pub fn run(manager: Arc<Manager>, minimized: bool) -> eframe::Result<()> {
                 section: 0,
                 help: !welcomed && !minimized,
                 search: String::new(),
+                category: 0,
+                sort: 0,
                 notice: String::new(),
                 selecting: false,
                 selected: HashSet::new(),
@@ -303,12 +309,19 @@ impl eframe::App for App {
             self.checked = Instant::now();
         }
         let bar = egui::Frame::none().fill(palette(ctx).bg).inner_margin(egui::Margin::symmetric(16.0, 12.0));
+        let full = self.manager.config.lock().unwrap().view == "completa";
+        if full {
+            egui::TopBottomPanel::top("toolbar").frame(bar).show(ctx, |ui| self.toolbar(ui));
+        }
         egui::TopBottomPanel::top("top").frame(bar).show(ctx, |ui| {
             self.header(ui);
             self.options(ui);
             self.banners(ui);
         });
         egui::TopBottomPanel::bottom("bottom").frame(bar).show(ctx, |ui| self.footer(ui));
+        if full {
+            egui::SidePanel::left("side").frame(bar).exact_width(196.0).resizable(false).show(ctx, |ui| self.sidebar(ui));
+        }
         let body = egui::Frame::none().fill(palette(ctx).bg).inner_margin(16.0);
         egui::CentralPanel::default().frame(body).show(ctx, |ui| {
             let mut jobs = self.manager.jobs.lock().unwrap().clone();
@@ -322,17 +335,22 @@ impl eframe::App for App {
                     ui.label(RichText::new(t("Lo que agregues aquí se guarda en privado")).small().color(palette(ui.ctx()).muted));
                 });
             }
-            ui.horizontal_wrapped(|ui| {
-                for (i, name) in TABS.iter().enumerate() {
-                    let count = jobs.iter().filter(|j| matches_tab(i, j.state())).count();
-                    let selected = self.tab == i;
-                    let text = RichText::new(format!("{}  {count}", t(name))).color(if selected { palette(ui.ctx()).text } else { palette(ui.ctx()).muted });
-                    let fill = if selected { palette(ui.ctx()).field } else { Color32::TRANSPARENT };
-                    if ui.add(egui::Button::new(text).fill(fill).rounding(16.0)).clicked() {
-                        self.tab = i;
+            // En la vista completa el menú lateral hace de filtro.
+            if full {
+                self.tab = 0;
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    for (i, name) in TABS.iter().enumerate() {
+                        let count = jobs.iter().filter(|j| matches_tab(i, j.state())).count();
+                        let selected = self.tab == i;
+                        let text = RichText::new(format!("{}  {count}", t(name))).color(if selected { palette(ui.ctx()).text } else { palette(ui.ctx()).muted });
+                        let fill = if selected { palette(ui.ctx()).field } else { Color32::TRANSPARENT };
+                        if ui.add(egui::Button::new(text).fill(fill).rounding(16.0)).clicked() {
+                            self.tab = i;
+                        }
                     }
-                }
-            });
+                });
+            }
             if !self.missing.is_empty() {
                 let p = palette(ui.ctx());
                 egui::Frame::none().fill(p.card).rounding(10.0).stroke(Stroke::new(1.0_f32, p.warn)).inner_margin(12.0).show(ui, |ui| {
@@ -342,12 +360,16 @@ impl eframe::App for App {
             }
             ui.add_space(4.0);
             let wanted = self.search.trim().to_lowercase();
-            let visible: Vec<_> = jobs
+            let mut visible: Vec<_> = jobs
                 .iter()
                 .rev()
                 .filter(|j| matches_tab(self.tab, j.state()))
                 .filter(|j| wanted.is_empty() || j.info.lock().unwrap().name.to_lowercase().contains(&wanted) || j.req.url.to_lowercase().contains(&wanted))
                 .collect();
+            if full {
+                visible.retain(|j| full::in_category(self.category, &j.req.kind, &j.info.lock().unwrap().name, j.state()));
+                full::order(self.sort, &mut visible);
+            }
             if !jobs.is_empty() {
                 self.bulk_bar(ui, &jobs, &visible);
             }
@@ -362,8 +384,14 @@ impl eframe::App for App {
             }
             let mut remove = None;
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                for job in visible {
-                    self.row(ui, job, &mut remove);
+                if full {
+                    self.table(ui, &visible, &mut remove);
+                    ui.add_space(6.0);
+                    self.drop_hint(ui);
+                } else {
+                    for job in visible {
+                        self.row(ui, job, &mut remove);
+                    }
                 }
             });
             if let Some(id) = remove {
@@ -371,6 +399,7 @@ impl eframe::App for App {
                 self.manager.remove(id);
             }
         });
+        self.dropped(ctx);
         self.playlist_window(ctx);
         self.batch_window(ctx);
         self.settings_window(ctx);

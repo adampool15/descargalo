@@ -46,21 +46,40 @@
   [aria-pressed="true"] { border-color: var(--accent); font-weight: 600; }
   .tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
   #msg { min-height: 16px; margin-top: 8px; font-weight: 600; }
+  #view { font-size: 12px; font-weight: 400; min-height: 28px; padding: 4px 9px; }
+  #status { margin-right: 2px; }
+  #tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 12px; }
+  #tabs button { padding: 7px 4px; }
+  #tabs [aria-selected="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+  .big { width: 100%; min-height: 44px; font-size: 15px; margin-top: 10px; }
+  .wide { width: 100%; margin-top: 6px; }
+  body[data-view="simple"] #tabs, body[data-view="simple"]:not(.more) #full, body[data-view="completa"] #simple { display: none; }
+  body[data-view="completa"][data-page="video"] [data-tab]:not([data-tab~="video"]),
+  body[data-view="completa"][data-page="pagina"] [data-tab]:not([data-tab~="pagina"]),
+  body[data-view="completa"][data-page="grabar"] [data-tab]:not([data-tab~="grabar"]),
+  body[data-view="completa"][data-page="lote"] [data-tab]:not([data-tab~="lote"]) { display: none; }
+  body[data-view="completa"] :is(#pageTools, #linkTools) > summary { display: none; }
   [hidden] { display: none !important; }
 </style>
-<header><img src="icon48.png" alt="">Descárgalo<span id="status">Conectando...</span></header>
+<header><img src="icon48.png" alt="">Descárgalo<span id="status">Conectando...</span><button id="view" title="Cambiar entre la vista completa y la simple">Vista: Simple</button></header>
+<nav id="tabs" role="tablist"><button role="tab" data-page="video">Video</button><button role="tab" data-page="pagina">Página</button><button role="tab" data-page="grabar">Grabar</button><button role="tab" data-page="lote">Lote</button></nav>
 
-<div class="card" id="offline" hidden>
+<div class="card" id="offline" data-tab="video" hidden>
   <b>Modo sin aplicación</b>
   <div class="muted">La extensión descarga archivos, imágenes, texto y videos directos. Para YouTube, streaming, MP3, recortes, subtítulos y listas, abre Descárgalo.</div>
 </div>
 
-<div class="card">
+<div class="card" data-tab="video">
   <div class="video">
     <img id="thumb" alt="Miniatura del video" hidden>
     <div><b id="title"></b><div class="muted" id="meta">Buscando datos del video...</div></div>
   </div>
   <div id="direct" class="opts" hidden><button class="primary" id="directBtn">Descargar video</button></div>
+  <div id="simple">
+    <button class="primary big" id="best">Descargar video</button>
+    <button class="wide" id="bestAudio">Solo audio (MP3)</button>
+    <button class="wide" id="moreOptions" aria-expanded="false">Más opciones</button>
+  </div>
   <div id="full">
     <h2>Video</h2>
     <div class="chips" id="qualities"></div>
@@ -82,16 +101,18 @@
 </div>
 <div id="msg" role="status"></div>
 
-<div id="jobsBox" hidden>
+<div id="jobsBox" data-tab="video" hidden>
   <h2>Historial <span><button id="more">Ver todo</button> <button id="clear">Limpiar</button></span></h2>
   <div id="jobs" class="scroll"></div>
 </div>
 
-<div class="chips"><button id="customize">Personalizar el botón de video</button></div>
+<div class="chips" data-tab="video"><button id="customize">Personalizar el botón de video</button></div>
+<div data-tab="grabar">
 <div class="chips"><button id="record">⏺ Grabar esta pestaña</button><button id="recordScreen">Grabar pantalla o ventana</button></div>
 <div class="muted" id="recordNote" hidden>La grabación va en tiempo real. El contenido protegido (DRM) sale en negro.</div>
+</div>
 
-<details id="pageTools">
+<details id="pageTools" data-tab="pagina">
 <summary>Guardar de esta página</summary>
 <h2>Contenido</h2>
 <div class="chips"><button id="text">Guardar texto</button><button id="scan" class="primary">Analizar página</button><button id="playlist">Ver lista de reproducción</button><button id="gallery" title="Necesita la aplicación y el extra gallery-dl">Bajar galería de imágenes</button></div>
@@ -99,7 +120,7 @@
 <div class="chips" id="captures"><button data-capture="visible">Capturar lo visible</button><button data-capture="full">Capturar página completa</button><button data-capture="html">Página en un solo HTML</button><button data-capture="markdown">Página en Markdown</button><button id="mhtml">Página web (.mhtml)</button><button id="pdf" title="Abre el diálogo de impresión: elige Guardar como PDF">Imprimir a PDF</button></div>
 </details>
 
-<div id="listBox" hidden>
+<div id="listBox" data-tab="pagina" hidden>
   <h2 id="listTitle">Lista</h2>
   <div class="tools">
     <button id="listAll">Seleccionar todos</button><button id="listNone">Quitar selección</button>
@@ -111,7 +132,7 @@
   </div>
   <div id="list" class="scroll"></div>
 </div>
-<div id="foundBox" hidden>
+<div id="foundBox" data-tab="pagina" hidden>
   <h2>Encontrado <span><button id="some">Descargar marcados</button> <button id="all">Descargar todos</button></span></h2>
   <div class="tools" id="filters">
     <button data-kind="" aria-pressed="true">Todo</button><button data-kind="image">Imágenes</button><button data-kind="audio">Audio</button>
@@ -119,12 +140,12 @@
   </div>
   <div id="found" class="scroll"></div>
 </div>
-<div id="mediaBox" hidden>
+<div id="mediaBox" data-tab="video pagina" hidden>
   <h2>Medios detectados <span><button id="mediaSome">Descargar marcados</button> <button id="mediaAll">Descargar todos</button></span></h2>
   <div id="media" class="scroll"></div>
 </div>
 
-<details>
+<details id="linkTools" data-tab="lote">
   <summary>Varios enlaces a la vez</summary>
   <textarea id="links" rows="3" placeholder="Un enlace por línea. Rangos: foto[01-20].jpg" aria-label="Enlaces"></textarea>
   <div class="tools">

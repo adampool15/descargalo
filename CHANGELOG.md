@@ -4,6 +4,9 @@ Numeración: 1.X.0 para entregas con funciones nuevas y 1.X.Y para correcciones 
 
 ## 1.12.0
 
+- **Dos vistas**: la Simple de siempre y una Completa, con menú, barra de iconos, categorías por tipo con contador, tabla ordenable, espacio libre en disco y zona para arrastrar archivos. Se cambia con el botón «Vista».
+- **Extensión**: también Simple (un botón grande de descarga) o Completa (pestañas Video, Página, Grabar y Lote).
+- **Historias de Instagram**: ya se descargan aunque la dirección no tenga número (la primera que abres desde el inicio). La extensión toma la dirección que la propia página está reproduciendo, sin pedir nada más a Instagram.
 - **Editar cualquier archivo**: recortar video o audio, comprimir (video, audio e imagen en tres niveles), comprimir en ZIP, reparar un video que no deja adelantar, convertir y cambiar proporción, en una sola ventana. El original no se toca.
 - **Transcribir videos sin subtítulos** con Whisper, en tu equipo. Usa el FFmpeg que ya tienes; solo se descarga el modelo de voz, si lo pides (148 o 488 MB).
 - **Galerías de imágenes** con gallery-dl, un extra opcional.

@@ -162,6 +162,7 @@ function setConnected(on) {
   $("status").className = on ? "on" : "off";
   $("offline").hidden = on;
   $("full").hidden = !on;
+  $("simple").hidden = !on;
   $("playlist").hidden = !on;
   $("direct").hidden = on || !$("directBtn").onclick;
 }
@@ -406,7 +407,38 @@ async function init() {
   if (/^https?:/.test(tab.url)) videoCard(items.find((i) => i.type === "HLS" || i.type === "DASH"));
   else $("title").closest(".card").hidden = true; // en páginas internas no hay video que mostrar
 }
-dlReady.then(() => (translatePage(document), init()));
+// ---------- Vista completa (pestañas) o simple (un botón) ----------
+async function viewSwitch() {
+  let { popupView } = await chrome.storage.local.get({ popupView: "simple" });
+  const page = (name) => {
+    document.body.dataset.page = name;
+    for (const b of $("tabs").children) b.setAttribute("aria-selected", String(b.dataset.page === name));
+    const full = popupView === "completa";
+    if (full && name === "pagina") $("pageTools").open = true;
+    if (full && name === "lote") $("linkTools").open = true;
+  };
+  const show = () => {
+    document.body.dataset.view = popupView;
+    $("view").textContent = t(popupView === "completa" ? "Vista: Completa" : "Vista: Simple");
+    page(document.body.dataset.page || "video");
+  };
+  for (const b of $("tabs").children) b.onclick = () => page(b.dataset.page);
+  $("view").onclick = () => {
+    popupView = popupView === "completa" ? "simple" : "completa";
+    chrome.storage.local.set({ popupView });
+    show();
+  };
+  $("moreOptions").onclick = () => {
+    const open = document.body.classList.toggle("more");
+    $("moreOptions").textContent = t(open ? "Menos opciones" : "Más opciones");
+    $("moreOptions").setAttribute("aria-expanded", String(open));
+  };
+  $("best").onclick = () => $("qualities").firstElementChild?.click();
+  $("bestAudio").onclick = () => $("mp3").click();
+  show();
+}
+
+dlReady.then(() => (translatePage(document), viewSwitch(), init()));
 
 // ---------- Grabar la pestaña ----------
 async function recordButton() {

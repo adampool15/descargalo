@@ -30,6 +30,10 @@ Sin anuncios, sin cuentas y sin telemetría.
 | <img src="docs/aplicacion.png" width="420" alt="Lista de descargas en modo oscuro"> | <img src="docs/herramientas.png" width="420" alt="Menú de herramientas: convertir, torrent, privadas y vigilar páginas"> |
 | Avance por partes, velocidad y tiempo restante | Convertir, torrents, descargas privadas y páginas vigiladas |
 
+**Vista completa.** El botón «Vista» cambia entre la ventana simple y esta, con menú, iconos y categorías:
+
+<img src="docs/vista-completa.png" width="760" alt="Vista completa con barra de iconos, categorías y tabla de descargas">
+
 | Guardar historia | Panel de la extensión |
 |:---:|:---:|
 | <img src="docs/historias.png" width="420" alt="Botón Guardar historia en una página de demostración"> | <img src="docs/panel.png" width="240" alt="Panel de la extensión con historial y grabación"> |

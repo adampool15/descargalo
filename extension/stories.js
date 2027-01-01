@@ -20,9 +20,7 @@
     }
     const found = (best.VIDEO || best.IMG)?.el;
     if (!found) return null;
-    // La miniatura y la duración ayudan a reconocer cuál es dentro de una destacada.
-    const poster = found.poster || (found.tagName === "VIDEO" ? best.IMG?.el.currentSrc || "" : "");
-    return { tag: found.tagName, src: found.currentSrc || found.src, poster, duration: found.duration || 0 };
+    return { tag: found.tagName, src: found.currentSrc || found.src, set: found.srcset || "" };
   }
 
   function create() {

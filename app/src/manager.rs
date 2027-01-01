@@ -33,6 +33,8 @@ pub struct Config {
     pub phone: bool,
     /// "system" | "light" | "dark"
     pub theme: String,
+    /// "simple" o "completa": cómo se ve la ventana principal.
+    pub view: String,
     /// "es" | "en" | "" (el del sistema)
     pub language: String,
     /// Ya se mostró la bienvenida.
@@ -53,7 +55,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
-        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, auto_connections: true, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "dark".into(), language: String::new(), welcomed: false, trim_style: "both".into(), torrent_seed: false, private_folder: PathBuf::from(std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default()).join("Downloads").join("Descargalo Privado"), private_pin: String::new(), auto_resume: true, defaults: 0 }
+        Config { folder: PathBuf::from(home).join("Downloads").join("Descargalo"), parallel: 3, auto_update: true, speed_limit: 0, by_type: false, connections: 8, auto_connections: true, proxy: String::new(), clipboard: false, agents: false, remember_session: true, tray_close: true, phone: false, theme: "dark".into(), view: "simple".into(), language: String::new(), welcomed: false, trim_style: "both".into(), torrent_seed: false, private_folder: PathBuf::from(std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default()).join("Downloads").join("Descargalo Privado"), private_pin: String::new(), auto_resume: true, defaults: 0 }
     }
 }
 

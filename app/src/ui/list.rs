@@ -137,6 +137,87 @@ impl App {
         });
     }
 
+    /// Los botones de una descarga. Los usan las tarjetas y el menú de la tabla.
+    pub(super) fn actions(&mut self, ui: &mut egui::Ui, job: &Arc<Job>, remove: &mut Option<u64>) {
+        let state = job.state();
+        let path = job.info.lock().unwrap().path.clone();
+        if ui.button(t("Quitar")).on_hover_text(t("Quita de la lista; no borra el archivo terminado")).clicked() {
+            *remove = Some(job.id);
+        }
+        if let Some(p) = path.as_ref().filter(|_| state == DONE) {
+            if ui.button(t("Carpeta")).clicked() {
+                open_path(p, true);
+            }
+            if is_media(p) && ui.add(primary(t("Abrir"))).clicked() {
+                open_path(p, false);
+            }
+        }
+        if let Some(p) = path.as_ref().filter(|p| state == DONE && p.is_file()) {
+            if ui.button("SHA-256").on_hover_text(t("Calcula la huella del archivo y la copia")).clicked() {
+                let (p, slot, ctx) = (p.clone(), self.checksum.clone(), ui.ctx().clone());
+                std::thread::spawn(move || {
+                    *slot.lock().unwrap() = crate::http::sha256_file(&p).ok();
+                    ctx.request_repaint();
+                });
+            }
+        }
+        if let Some(p) = path.as_ref().filter(|p| state == DONE && p.is_file()) {
+            if ui.button(t("Editar")).on_hover_text(t("Recortar, comprimir, convertir, reparar o transcribir")).clicked() {
+                self.open_tools(p.clone());
+            }
+        }
+        // Una galería es una carpeta: lo privado solo mueve archivos.
+        if state == DONE && job.req.kind != "gallery" {
+            let private = job.private.load(Ordering::SeqCst);
+            if ui.button(t(if private { "Sacar de privadas" } else { "Hacer privada" })).clicked() {
+                if let Err(e) = self.manager.set_private(job, !private) {
+                    self.notice = e;
+                }
+            }
+        }
+        if job.req.kind == "direct" && state != DONE && extra::is_zip(&job.req.url) && ui.button(t("Ver contenido")).clicked() {
+            self.open_zip(ui.ctx(), job.req.clone());
+        }
+        if job.req.kind == "direct" && matches!(state, PAUSED | FAILED) && ui.button(t("Cambiar enlace")).on_hover_text(t("Si el enlace venció, pega el nuevo y continúa")).clicked() {
+            self.relink = Some((job.id, String::new()));
+        }
+        if state == FAILED && job.req.referer.starts_with("http") && ui.button(t("Página de origen")).on_hover_text(t("Vuelve a la página y descarga de nuevo: se conserva lo ya bajado")).clicked() {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(&job.req.referer));
+        }
+        if matches!(state, RUNNING | QUEUED | PAUSED) && ui.button(t("Cancelar")).clicked() {
+            self.manager.stop(job, CANCELLED);
+        }
+        if matches!(state, RUNNING | QUEUED) && ui.button(t("Pausar")).clicked() {
+            self.manager.stop(job, PAUSED);
+        }
+        if state == PAUSED && ui.add(primary(t("Reanudar"))).clicked() {
+            self.manager.resume(job);
+        }
+        if matches!(state, FAILED | CANCELLED) && ui.add(primary(t("Reintentar"))).clicked() {
+            self.manager.resume(job);
+        }
+    }
+
+    /// El campo para pegar un enlace nuevo cuando el anterior venció.
+    pub(super) fn relink_field(&mut self, ui: &mut egui::Ui, job: &Arc<Job>) {
+        let Some((_, text)) = self.relink.as_mut().filter(|(id, _)| *id == job.id) else { return };
+        let (mut apply, mut close) = (false, false);
+        ui.horizontal(|ui| {
+            ui.add(egui::TextEdit::singleline(text).hint_text(t("Enlace nuevo")).desired_width(360.0));
+            apply = ui.add(primary(t("Continuar"))).clicked();
+            close = ui.button(t("Cerrar")).clicked();
+        });
+        if apply {
+            match self.manager.relink(job.id, text) {
+                Ok(()) => close = true,
+                Err(e) => self.notice = e,
+            }
+        }
+        if close {
+            self.relink = None;
+        }
+    }
+
     pub(super) fn row(&mut self, ui: &mut egui::Ui, job: &Arc<Job>, remove: &mut Option<u64>) {
         let state = job.state();
         let done = job.done.load(Ordering::Relaxed);
@@ -235,80 +316,10 @@ impl App {
                         }
                         ui.label(RichText::new(status.join("  ·  ")).small().color(palette(ui.ctx()).muted));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button(t("Quitar")).on_hover_text(t("Quita de la lista; no borra el archivo terminado")).clicked() {
-                                *remove = Some(job.id);
-                            }
-                            if let Some(p) = path.as_ref().filter(|_| state == DONE) {
-                                if ui.button(t("Carpeta")).clicked() {
-                                    open_path(p, true);
-                                }
-                                if is_media(p) && ui.add(primary(t("Abrir"))).clicked() {
-                                    open_path(p, false);
-                                }
-                            }
-                            if let Some(p) = path.as_ref().filter(|p| state == DONE && p.is_file()) {
-                                if ui.button("SHA-256").on_hover_text(t("Calcula la huella del archivo y la copia")).clicked() {
-                                    let (p, slot, ctx) = (p.clone(), self.checksum.clone(), ui.ctx().clone());
-                                    std::thread::spawn(move || {
-                                        *slot.lock().unwrap() = crate::http::sha256_file(&p).ok();
-                                        ctx.request_repaint();
-                                    });
-                                }
-                            }
-                            if let Some(p) = path.as_ref().filter(|p| state == DONE && p.is_file()) {
-                                if ui.button(t("Editar")).on_hover_text(t("Recortar, comprimir, convertir, reparar o transcribir")).clicked() {
-                                    self.open_tools(p.clone());
-                                }
-                            }
-                            // Una galería es una carpeta: lo privado solo mueve archivos.
-                            if state == DONE && job.req.kind != "gallery" {
-                                let private = job.private.load(Ordering::SeqCst);
-                                if ui.button(t(if private { "Sacar de privadas" } else { "Hacer privada" })).clicked() {
-                                    if let Err(e) = self.manager.set_private(job, !private) {
-                                        self.notice = e;
-                                    }
-                                }
-                            }
-                            if job.req.kind == "direct" && state != DONE && extra::is_zip(&job.req.url) && ui.button(t("Ver contenido")).clicked() {
-                                self.open_zip(ui.ctx(), job.req.clone());
-                            }
-                            if job.req.kind == "direct" && matches!(state, PAUSED | FAILED) && ui.button(t("Cambiar enlace")).on_hover_text(t("Si el enlace venció, pega el nuevo y continúa")).clicked() {
-                                self.relink = Some((job.id, String::new()));
-                            }
-                            if state == FAILED && job.req.referer.starts_with("http") && ui.button(t("Página de origen")).on_hover_text(t("Vuelve a la página y descarga de nuevo: se conserva lo ya bajado")).clicked() {
-                                ui.ctx().open_url(egui::OpenUrl::new_tab(&job.req.referer));
-                            }
-                            if matches!(state, RUNNING | QUEUED | PAUSED) && ui.button(t("Cancelar")).clicked() {
-                                self.manager.stop(job, CANCELLED);
-                            }
-                            if matches!(state, RUNNING | QUEUED) && ui.button(t("Pausar")).clicked() {
-                                self.manager.stop(job, PAUSED);
-                            }
-                            if state == PAUSED && ui.add(primary(t("Reanudar"))).clicked() {
-                                self.manager.resume(job);
-                            }
-                            if matches!(state, FAILED | CANCELLED) && ui.add(primary(t("Reintentar"))).clicked() {
-                                self.manager.resume(job);
-                            }
+                            self.actions(ui, job, remove);
                         });
                     });
-                    if let Some((_, text)) = self.relink.as_mut().filter(|(id, _)| *id == job.id) {
-                        let (mut apply, mut close) = (false, false);
-                        ui.horizontal(|ui| {
-                            ui.add(egui::TextEdit::singleline(text).hint_text(t("Enlace nuevo")).desired_width(360.0));
-                            apply = ui.add(primary(t("Continuar"))).clicked();
-                            close = ui.button(t("Cerrar")).clicked();
-                        });
-                        if apply {
-                            match self.manager.relink(job.id, text) {
-                                Ok(()) => close = true,
-                                Err(e) => self.notice = e,
-                            }
-                        }
-                        if close {
-                            self.relink = None;
-                        }
-                    }
+                    self.relink_field(ui, job);
                     if !message.is_empty() {
                         let color = if state == FAILED { palette(ui.ctx()).danger } else { palette(ui.ctx()).muted };
                         ui.add(egui::Label::new(RichText::new(message).small().color(color)).wrap());

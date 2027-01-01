@@ -48,38 +48,44 @@ const server = (bodies) => async (url, init) => {
   return { ok: true, status: 200, json: async () => hit[1] };
 };
 const origin = "https://www.instagram.com";
-const get = (path, seen, bodies) => igm.find(origin + path, seen, server(bodies));
 
-// Historia con número: se pide ese elemento y se toma la mayor calidad.
-let r = await get("/stories/ana/357/", { tag: "VIDEO", src: "blob:x" }, { "/api/v1/media/357/info/": { items: [video("357", "a", 9)] } });
+// El video que se ve: su dirección la tiene la propia página; no se pide nada a Instagram.
+const none = () => "";
+calls.length = 0;
+let r = await igm.find(origin + "/stories/ana/", { tag: "VIDEO", src: "blob:x" }, server({}), () => cdn("v.mp4"));
+assert.deepEqual(r, { tag: "VIDEO", src: cdn("v.mp4") });
+// Una imagen: la versión más grande de las que ofrece la página.
+r = await igm.find(origin + "/stories/highlights/181/", { tag: "IMG", src: cdn("f_s.jpg"), set: `${cdn("f_s.jpg")} 320w, ${cdn("f.jpg")} 1080w` }, server({}), none);
+assert.deepEqual(r, { tag: "IMG", src: cdn("f.jpg") });
+assert.equal((await igm.find(origin + "/stories/ana/", { tag: "IMG", src: cdn("g.jpg") }, server({}), none)).src, cdn("g.jpg"));
+assert.equal(calls.length, 0);
+
+// Si la página no la tiene y la dirección trae número, se pide ese elemento.
+const get = (path, seen, bodies, page = none) => igm.find(origin + path, seen, server(bodies), page);
+r = await get("/stories/ana/357/", { tag: "VIDEO", src: "blob:x" }, { "/api/v1/media/357/info/": { items: [video("357", "a", 9)] } });
 assert.deepEqual(r, { tag: "VIDEO", src: cdn("a.mp4") });
 assert.equal(calls.at(-1).init.credentials, "include");
 assert.equal(calls.at(-1).init.headers["X-IG-App-ID"], "936619743392459");
 assert.ok(calls.every((c) => c.url.startsWith(origin + "/api/v1/")));
-
-// Destacada: el número de la dirección es del álbum; se reconoce lo que está en pantalla.
-const reel = { "reel_ids=highlight%3A18139319251676120": { reels: { "highlight:18139319251676120": { items: [video("1", "uno", 5), photo("2", "dos"), video("3", "tres", 12.4)] } } } };
-const hl = "/stories/highlights/18139319251676120/";
-assert.equal((await get(hl, { tag: "IMG", src: cdn("dos.jpg") + "&x=2" }, reel)).src, cdn("dos.jpg"));
-assert.equal((await get(hl, { tag: "VIDEO", src: "blob:x", poster: cdn("tres.jpg") }, reel)).src, cdn("tres.mp4"));
-assert.equal((await get(hl, { tag: "VIDEO", src: "blob:x", duration: 5.02 }, reel)).src, cdn("uno.mp4"));
-assert.match((await get(hl, { tag: "VIDEO", src: "blob:x" }, reel)).error, /Grabar/);
-
-// Sin número: se averigua la cuenta y se busca lo que está en pantalla.
-r = await get("/stories/ana/", { tag: "IMG", src: cdn("f.jpg") }, {
-  "web_profile_info/?username=ana": { data: { user: { id: "42" } } },
-  "reel_ids=42": { reels: { 42: { items: [photo("9", "f")] } } },
-});
-assert.equal(r.src, cdn("f.jpg"));
 
 // Errores claros, sin inventar un archivo.
 const one = { tag: "VIDEO", src: "blob:x" };
 assert.match((await get("/stories/ana/357/", one, { "/media/357/": 401 })).error, /Inicia sesión/);
 assert.match((await get("/stories/ana/357/", one, { "/media/357/": 429 })).error, /Espera/);
 assert.match((await get("/stories/ana/357/", one, { "/media/357/": { items: [] } })).error, /Grabar/);
-assert.match((await igm.find(origin + "/stories/ana/357/", one, async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError(); } }))).error, /Inicia sesión/);
-// Una respuesta que apunte fuera de Instagram no se descarga.
+assert.match((await get("/stories/ana/", one, {})).error, /Grabar/);
+assert.match((await igm.find(origin + "/stories/ana/357/", one, async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError(); } }), none)).error, /Inicia sesión/);
+// Una dirección que apunte fuera de Instagram no se descarga, venga de donde venga.
+assert.ok((await get("/stories/ana/", one, {}, () => "https://malo.example/x.mp4")).error);
 assert.ok((await get("/stories/ana/357/", one, { "/media/357/": { items: [{ pk: "357", video_versions: [{ width: 1, url: "https://malo.example/x.mp4" }] }] } })).error);
+
+// La parte que mira dentro de la página: encuentra el archivo en los datos del reproductor.
+const pageScope = {};
+new Function("self", readFileSync(new URL("../../extension/stories-ig-page.js", import.meta.url), "utf8"))(pageScope);
+const player = (data) => ({ "__reactFiber$x": { memoizedProps: {}, return: { memoizedProps: { implementations: [{ data: {} }, { data }] }, return: null } } });
+assert.equal(pageScope.dlInstagramPage.sourceOf(player({ hdSrc: cdn("hd.mp4"), sdSrc: cdn("sd.mp4") })), cdn("hd.mp4"));
+assert.equal(pageScope.dlInstagramPage.sourceOf(player({ sdSrc: cdn("sd.mp4") })), cdn("sd.mp4"));
+assert.equal(pageScope.dlInstagramPage.sourceOf({}), "");
 
 // El archivo lleva nombre propio para que dos historias no se pisen.
 assert.equal(plan(ig, { tag: "VIDEO", src: cdn("a.mp4") }).filename, "Historia de ana 357.mp4");
