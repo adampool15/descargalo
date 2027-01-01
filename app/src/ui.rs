@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 
 const ICON: &[u8] = include_bytes!("../../extension/icon128.png");
 
-const MODES: [(&str, &str, &str); 15] = [
+const MODES: [(&str, &str, &str); 16] = [
     ("Video, mejor calidad", "video", ""),
     ("Video + subtítulos + transcripción", "video", "completo"),
     ("Video 2160p (4K)", "video", "2160"),
@@ -43,6 +43,7 @@ const MODES: [(&str, &str, &str); 15] = [
     ("Audio original", "audio", ""),
     ("Transcripción (.txt)", "transcript", ""),
     ("Archivo directo", "direct", ""),
+    ("Galería de imágenes", "gallery", ""),
 ];
 const BATCH_FORMATS: [(&str, &str, &str); 5] =
     [("Automático", "", ""), ("Archivo directo", "direct", ""), ("Video, mejor calidad", "video", ""), ("Video 720p", "video", "720"), ("Audio MP3", "audio", "mp3")];
@@ -265,7 +266,7 @@ impl App {
             }
             for (start, end) in &cuts {
                 let mut req = self.request(url.clone());
-                if req.kind != "direct" && req.kind != "transcript" {
+                if !matches!(req.kind.as_str(), "direct" | "transcript" | "gallery") {
                     (req.start, req.end) = (start.clone(), end.clone());
                 }
                 if let Err(e) = self.add_here(req) {
@@ -273,7 +274,7 @@ impl App {
                     self.notice = e;
                     break;
                 }
-                if matches!(MODES[self.mode].1, "direct" | "transcript") {
+                if matches!(MODES[self.mode].1, "direct" | "transcript" | "gallery") {
                     break;
                 }
             }

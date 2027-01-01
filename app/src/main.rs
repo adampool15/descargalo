@@ -3,6 +3,8 @@ mod batch;
 mod components;
 mod transcript;
 mod convert;
+mod gallery;
+mod whisper;
 mod remote;
 mod vault;
 mod watch;

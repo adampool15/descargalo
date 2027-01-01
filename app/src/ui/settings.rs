@@ -1,5 +1,5 @@
 //! Ajustes, agrupados por tema en pestañas.
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use super::*;
 
 const SECTIONS: [&str; 5] = ["General", "Descargas", "Agentes de IA", "Teléfono", "Acerca de"];
@@ -41,7 +41,10 @@ impl App {
             let room = (ui.ctx().screen_rect().height() - 170.0).max(200.0);
             egui::ScrollArea::vertical().max_height(room).auto_shrink([false, true]).show(ui, |ui| match self.section {
                 0 => changed |= self.general(ui, &mut c),
-                1 => changed |= downloads(ui, &mut c),
+                1 => {
+                    changed |= downloads(ui, &mut c);
+                    self.optional_tools(ui);
+                }
                 2 => changed |= self.agents(ui, &mut c),
                 3 => changed |= self.phone_settings(ui, &mut c),
                 _ => self.about(ui),
@@ -63,6 +66,54 @@ impl App {
             self.extra.phone_link = None;
         }
         self.settings = open;
+    }
+
+    /// Extras que no vienen en el instalador para que siga pesando poco.
+    fn optional_tools(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(8.0);
+        ui.separator();
+        ui.label(RichText::new(t("Extras opcionales")).strong());
+        note(ui, t("No vienen en el instalador: se descargan solo si los pides."));
+        let (busy, message) = {
+            let i = self.manager.installer.lock().unwrap();
+            (i.running, i.message.clone())
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.label(t("Transcribir sin subtítulos (Whisper):"));
+            match crate::whisper::installed() {
+                _ if !crate::whisper::supported() => {
+                    ui.label(t("necesita FFmpeg 8 o posterior"));
+                }
+                installed => {
+                    for model in &crate::whisper::MODELS {
+                        if installed.is_some_and(|m| m.file == model.file) {
+                            ui.label(tf("modelo de {} MB instalado", &[&model.megabytes]));
+                        } else if !crate::whisper::folder().join(model.file).is_file() {
+                            let hint = if model.megabytes > 200 { t("Entiende mejor el español; tarda más") } else { t("Más rápido; se equivoca más") };
+                            if ui.add_enabled(!busy, egui::Button::new(tf("Descargar modelo de {} MB", &[&model.megabytes]))).on_hover_text(hint).clicked() {
+                                crate::whisper::install(self.manager.clone(), model);
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.label(t("Galerías de imágenes (gallery-dl):"));
+            if crate::ytdlp::find_tool("gallery-dl").is_some() {
+                ui.label(t("instalado"));
+            } else if cfg!(target_os = "linux") {
+                ui.label(t("instálalo con el gestor de paquetes"));
+            } else if ui.add_enabled(!busy, egui::Button::new(t("Instalar"))).clicked() {
+                crate::components::install_these(self.manager.clone(), vec!["gallery-dl"]);
+            }
+        });
+        if !message.is_empty() {
+            note(ui, &message);
+        }
+        if busy {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(400));
+        }
     }
 
     fn general(&mut self, ui: &mut egui::Ui, c: &mut crate::manager::Config) -> bool {

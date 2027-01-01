@@ -46,7 +46,7 @@ pub fn hidden(cmd: &mut Command) -> &mut Command {
     cmd
 }
 
-fn kill_tree(pid: u32) {
+pub(crate) fn kill_tree(pid: u32) {
     if cfg!(windows) {
         let _ = hidden(Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()])).output();
     } else {
@@ -87,7 +87,7 @@ pub fn clean_temporary() {
     }
 }
 
-struct TempFile(PathBuf);
+pub(crate) struct TempFile(pub(crate) PathBuf);
 impl Drop for TempFile {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
@@ -132,7 +132,7 @@ pub fn download(job: &Job, dir: &Path, generation: u64) -> Result<bool, String> 
     if ok {
         publish(job, &tmp, dir)?;
         if job.req.quality == "completo" {
-            add_transcript(job);
+            add_transcript(job, generation);
         }
     }
     Ok(ok)
@@ -169,7 +169,7 @@ fn preferred_srt(dir: &Path, prefix: &str, langs: &str) -> Option<PathBuf> {
 }
 
 /// Junto al video, el texto corrido de sus subtítulos. Si no tiene, el video queda igual.
-fn add_transcript(job: &Job) {
+fn add_transcript(job: &Job, generation: u64) {
     let Some(video) = job.info.lock().unwrap().path.clone() else { return };
     let (Some(dir), Some(stem)) = (video.parent(), video.file_stem().map(|s| s.to_string_lossy().into_owned())) else { return };
     let saved = preferred_srt(dir, &format!("{stem}."), &job.req.subs)
@@ -178,7 +178,14 @@ fn add_transcript(job: &Job) {
             let path = crate::util::reserve(dir, &format!("{stem}.txt")).ok()?;
             std::fs::write(path, crate::transcript::from_srt(&srt)).ok()
         });
-    if saved.is_none() {
+    // Sin subtítulos del sitio, se escucha el audio si la persona instaló el modelo.
+    if saved.is_none() && crate::whisper::ready() {
+        job.info.lock().unwrap().message = crate::i18n::t("Transcribiendo el audio...").into();
+        match crate::whisper::transcribe(job, generation, &video) {
+            Ok(_) => job.info.lock().unwrap().message.clear(),
+            Err(e) => job.info.lock().unwrap().message = e,
+        }
+    } else if saved.is_none() {
         job.info.lock().unwrap().message = crate::i18n::t("Este video no tiene subtítulos, así que no hay transcripción").into();
     }
 }
@@ -340,6 +347,15 @@ fn add_session(cmd: &mut Command, req: &Request, tag: &str) -> Result<Option<Tem
     if !req.user_agent.is_empty() {
         cmd.args(["--user-agent", &req.user_agent]);
     }
+    let file = cookie_file(req, tag)?;
+    if let Some(file) = &file {
+        cmd.arg("--cookies").arg(&file.0);
+    }
+    Ok(file)
+}
+
+/// La sesión del navegador en un archivo temporal que solo puede leer esta cuenta.
+pub(crate) fn cookie_file(req: &Request, tag: &str) -> Result<Option<TempFile>, String> {
     if req.cookies.is_empty() {
         return Ok(None);
     }
@@ -352,7 +368,6 @@ fn add_session(cmd: &mut Command, req: &Request, tag: &str) -> Result<Option<Tem
     opts.open(&p)
         .and_then(|mut f| f.write_all(netscape(&req.cookies).as_bytes()))
         .map_err(|e| e.to_string())?;
-    cmd.arg("--cookies").arg(&p);
     Ok(Some(TempFile(p)))
 }
 
@@ -638,7 +653,7 @@ mod tests {
         }
         let job = Job::new(1, Request { kind: "video".into(), quality: "completo".into(), subs: "es,en".into(), ..Default::default() });
         job.info.lock().unwrap().path = Some(video);
-        add_transcript(&job);
+        add_transcript(&job, 0);
         assert_eq!(std::fs::read_to_string(dir.join("Charla [720p].txt")).unwrap(), "hola");
         std::fs::remove_dir_all(dir).unwrap();
     }

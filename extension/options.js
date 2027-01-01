@@ -1,5 +1,5 @@
 const DEFAULTS = {
-  button: true, buttonPosition: "tl", buttonSize: "normal", buttonStyle: "solid", buttonColor: "#2563eb", buttonAlways: false, buttonClick: "menu",
+  button: true, buttonPosition: "tl", buttonSize: "normal", buttonStyle: "solid", buttonColor: "#2563eb", buttonText: "", buttonAlways: false, buttonClick: "menu",
   imageButton: true, storyButton: true, trimStyle: "both", cookies: true, youtubeCookies: false, capture: false, languages: "es,en", blockedSites: [],
 };
 const $ = (id) => document.getElementById(id);
@@ -10,14 +10,27 @@ function preview() {
   demo.hidden = !state.button;
   demo.className = `${state.buttonStyle} ${state.buttonSize}`;
   demo.style.setProperty("--accent", state.buttonColor);
-  demo.textContent = state.buttonStyle === "icon" || state.buttonSize === "mini" ? "⤓" : state.buttonClick === "menu" ? "Descargar ▾" : t("Descargar");
+  const custom = String(state.buttonText || "").trim() || t("Descargar");
+  demo.textContent = state.buttonStyle === "icon" || state.buttonSize === "mini" ? "⤓" : state.buttonClick === "menu" ? `${custom} ▾` : custom;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(state.buttonColor.slice(i, i + 2), 16));
+  const ink = r * 0.299 + g * 0.587 + b * 0.114 > 160 ? "#0b1120" : "#f1f5f9";
+  demo.style.color = ["solid", "icon"].includes(state.buttonStyle) ? ink : "#f1f5f9";
+  // En la vista previa el video es el recuadro oscuro; "fuera" queda en el margen.
+  const out = state.buttonPosition[0] === "x" || state.buttonPosition === "sd";
+  $("preview").classList.toggle("below", state.buttonPosition[0] === "x");
+  $("preview").classList.toggle("side", state.buttonPosition === "sd");
   const [v, h] = state.buttonPosition;
   Object.assign(demo.style, { top: "auto", bottom: "auto", left: "auto", right: "auto", transform: "" });
-  if (h === "l") demo.style.left = "10px";
-  else if (h === "r") demo.style.right = "10px";
-  else { demo.style.left = "50%"; demo.style.transform = "translateX(-50%)"; }
-  if (v === "b") demo.style.bottom = "40px";
-  else demo.style.top = "10px";
+  if (state.buttonPosition === "sd") Object.assign(demo.style, { right: "8px", top: "10px" });
+  else {
+    if (h === "l") demo.style.left = out ? "0" : "10px";
+    else if (h === "r") demo.style.right = out ? "0" : "10px";
+    else { demo.style.left = "50%"; demo.style.transform = "translateX(-50%)"; }
+    if (out) demo.style.bottom = "4px";
+    else if (v === "b") demo.style.bottom = "40px";
+    else demo.style.top = "10px";
+  }
+  for (const swatch of $("swatches").children) swatch.setAttribute("aria-pressed", swatch.dataset.color === state.buttonColor);
 }
 
 function sites() {
@@ -52,6 +65,16 @@ async function init() {
     const check = typeof value === "boolean";
     field[check ? "checked" : "value"] = state[key];
     field.addEventListener("change", () => save(key, check ? field.checked : field.value));
+  }
+  for (const color of ["#2563eb", "#5b52ee", "#dc2626", "#ea580c", "#16a34a", "#0f172a", "#f8fafc"]) {
+    const swatch = document.createElement("button");
+    swatch.type = "button";
+    swatch.className = "swatch";
+    swatch.dataset.color = color;
+    swatch.style.background = color;
+    swatch.setAttribute("aria-label", `${t("Color")} ${color}`);
+    swatch.onclick = () => { $("buttonColor").value = color; save("buttonColor", color); };
+    $("swatches").append(swatch);
   }
   $("addSite").onclick = () => {
     const text = $("newSite").value.trim().toLowerCase();

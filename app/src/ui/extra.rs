@@ -24,6 +24,8 @@ pub(super) struct Extra {
     pub zip: Option<ZipView>,
     pub watches: Option<WatchForm>,
     pub convert: Option<PathBuf>,
+    /// Tiempos del recorte en la ventana de herramientas.
+    pub cut: (String, String),
     /// Enlace para el código QR; se calcula al abrir Ajustes.
     pub phone_link: Option<Option<String>>,
 }
@@ -95,12 +97,17 @@ impl App {
         // Soltar un archivo del equipo sobre la ventana ofrece convertirlo.
         if self.batch.is_none() {
             if let Some(path) = ctx.input(|i| i.raw.dropped_files.first().and_then(|f| f.path.clone())) {
-                if crate::convert::targets(&path).is_empty() {
-                    self.notice = t("Ese tipo de archivo no se puede convertir").into();
-                } else {
-                    self.extra.convert = Some(path);
-                }
+                self.open_tools(path);
             }
+        }
+    }
+
+    pub(super) fn open_tools(&mut self, path: PathBuf) {
+        if crate::convert::tools(&path).is_empty() && crate::convert::targets(&path).is_empty() {
+            self.notice = t("Con este archivo no hay nada que hacer").into();
+        } else {
+            self.extra.cut = Default::default();
+            self.extra.convert = Some(path);
         }
     }
 
@@ -220,36 +227,82 @@ impl App {
     }
 
     fn convert_window(&mut self, ctx: &egui::Context) {
+        use crate::convert::*;
         let Some(path) = self.extra.convert.clone() else { return };
         let mut open = true;
         let mut chosen = None;
-        window(t("Convertir")).open(&mut open).show(ctx, |ui| {
-            ui.set_width(440.0);
+        let mut settings = false;
+        window(t("Herramientas del archivo")).open(&mut open).show(ctx, |ui| {
+            ui.set_width(520.0);
             let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
             ui.add(egui::Label::new(RichText::new(name).strong()).truncate());
-            ui.label(RichText::new(t("Se crea un archivo nuevo junto al original, que no se toca.")).small().color(palette(ui.ctx()).muted));
-            let targets = crate::convert::targets(&path);
-            let frames = [crate::convert::FRAMES];
-            for (title, group) in [("Video", &crate::convert::VIDEO[..]), (t("Solo audio"), &crate::convert::AUDIO[..]), (t("Imagen"), &crate::convert::IMAGE[..]), (t("Proporción, con fondo desenfocado"), &crate::convert::PADDED[..]), (t("Proporción, recortando los bordes"), &crate::convert::CROPPED[..]), (t("Imágenes del video"), &frames[..])] {
-                if group.iter().any(|f| targets.contains(f)) {
-                    ui.label(RichText::new(title).color(palette(ui.ctx()).muted));
+            let muted = palette(ui.ctx()).muted;
+            ui.label(RichText::new(t("Se crea un archivo nuevo junto al original, que no se toca.")).small().color(muted));
+            let (targets, tools) = (targets(&path), tools(&path));
+            let room = (ui.ctx().screen_rect().height() - 200.0).max(240.0);
+            egui::ScrollArea::vertical().max_height(room).auto_shrink([false, true]).show(ui, |ui| {
+                if tools.contains(&TRIM) {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(t("Recortar")).strong());
+                    ui.horizontal(|ui| {
+                        let (from, to) = &mut self.extra.cut;
+                        ui.label(RichText::new(t("Desde")).color(muted));
+                        ui.add(egui::TextEdit::singleline(from).hint_text("0:00").desired_width(70.0));
+                        ui.label(RichText::new(t("hasta")).color(muted));
+                        ui.add(egui::TextEdit::singleline(to).hint_text(t("final")).desired_width(70.0));
+                        let ready = matches!(crate::util::section(from, to), Ok(Some(_)));
+                        if ui.add_enabled(ready, primary(t("Recortar"))).clicked() {
+                            chosen = Some(TRIM);
+                        }
+                    });
+                }
+                let frames = [FRAMES];
+                let pick = |list: &[&'static str], offered: &[&'static str]| list.iter().copied().filter(|f| offered.contains(f)).collect::<Vec<_>>();
+                let compress: Vec<_> = pick(&COMPRESS, &tools).into_iter().chain(pick(&[ZIP], &tools)).collect();
+                let groups = [
+                    (t("Comprimir"), compress),
+                    (t("Reparar y transcribir"), pick(&[REPAIR, TRANSCRIBE], &tools)),
+                    (t("Convertir a video"), pick(&VIDEO, &targets)),
+                    (t("Solo audio"), pick(&AUDIO, &targets)),
+                    (t("Imagen"), pick(&IMAGE, &targets)),
+                    (t("Proporción, con fondo desenfocado"), pick(&PADDED, &targets)),
+                    (t("Proporción, recortando los bordes"), pick(&CROPPED, &targets)),
+                    (t("Imágenes del video"), pick(&frames, &targets)),
+                ];
+                for (title, group) in groups.into_iter().filter(|(_, g)| !g.is_empty()) {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(title).strong());
                     ui.horizontal_wrapped(|ui| {
-                        for format in group.iter().filter(|f| targets.contains(f)) {
-                            if ui.button(crate::convert::label(format)).clicked() {
-                                chosen = Some(*format);
+                        for format in group {
+                            let short = label(format).trim_start_matches(t("Comprimir: ")).to_string();
+                            let text = if COMPRESS.contains(&format) { short } else { label(format) };
+                            let missing = format == TRANSCRIBE && !crate::whisper::ready();
+                            let response = ui.add_enabled(!missing, egui::Button::new(text));
+                            if response.clicked() {
+                                chosen = Some(format);
+                            }
+                            if format == REPAIR {
+                                response.on_hover_text(t("Rehace el índice: sirve si el video no deja adelantar o quedó cortado"));
+                            } else if missing && ui.link(t("Descargar el modelo de voz")).clicked() {
+                                settings = true;
                             }
                         }
                     });
                 }
-            }
+            });
         });
         if let Some(format) = chosen {
-            match self.manager.add_convert(&path, format) {
+            let (from, to) = if format == TRIM { self.extra.cut.clone() } else { Default::default() };
+            match self.manager.add_tool(&path, format, &from, &to) {
                 Ok(_) => self.tab = 0,
                 Err(e) => self.notice = e,
             }
         }
-        if !open || chosen.is_some() {
+        if settings {
+            self.settings = true;
+            self.section = 1;
+        }
+        if !open || chosen.is_some() || settings {
             self.extra.convert = None;
         }
     }

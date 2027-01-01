@@ -9,6 +9,7 @@ Descárgalo se publica con [GPL-3.0](../LICENSE). Las versiones hasta la 1.6.0 u
 | [eframe](https://github.com/emilk/egui/tree/master/crates/eframe) | 0.29.1 | Ventana e interfaz (egui) | MIT OR Apache-2.0 |
 | [ureq](https://github.com/algesten/ureq) | 2.12.1 | Peticiones HTTP, TLS y proxy SOCKS | MIT OR Apache-2.0 |
 | [tiny_http](https://github.com/tiny-http/tiny-http) | 0.12.2 | Servidor local para la extensión y el teléfono | MIT OR Apache-2.0 |
+| [zip](https://github.com/zip-rs/zip2) | 2 | Comprimir en ZIP | MIT |
 | [serde](https://github.com/serde-rs/serde) | 1.0.230 | Leer y escribir datos | MIT OR Apache-2.0 |
 | [serde_json](https://github.com/serde-rs/json) | 1.0.157 | Formato JSON | MIT OR Apache-2.0 |
 | [url](https://github.com/servo/rust-url) | 2.5.9 | Analizar direcciones | MIT OR Apache-2.0 |
@@ -41,6 +42,9 @@ No van dentro del instalador. La aplicación los instala si tú lo pides, con wi
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Videos, audio, listas y subtítulos de sitios | Unlicense; sus ejecutables incluyen código GPLv3+ |
 | [FFmpeg](https://ffmpeg.org) ([gyan.dev](https://www.gyan.dev/ffmpeg/builds/)) | Unir pistas, recortar y convertir | GPL-3.0 en esa compilación |
 | [Deno](https://deno.com) | Ejecuta el JavaScript que yt-dlp necesita | MIT |
+| [gallery-dl](https://github.com/mikf/gallery-dl) (opcional) | Galerías de imágenes | GPL-2.0 |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (dentro de FFmpeg) | Transcribir en el equipo | MIT |
+| [Modelos Whisper](https://huggingface.co/ggerganov/whisper.cpp) (opcional, revisión fijada y SHA-256) | Reconocimiento de voz | MIT |
 
 ## Herramientas de construcción y publicación
 

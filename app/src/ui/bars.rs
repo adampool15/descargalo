@@ -119,14 +119,10 @@ impl App {
                     self.settings = !self.settings;
                 }
                 ui.menu_button(t("Herramientas"), |ui| {
-                    if ui.button(t("Convertir un archivo")).on_hover_text(t("Elegir un video, audio o imagen y cambiarle el formato")).clicked() {
+                    if ui.button(t("Editar un archivo")).on_hover_text(t("Recortar, comprimir, convertir, reparar o transcribir")).clicked() {
                         ui.close_menu();
                         if let Some(p) = extra::pick_file() {
-                            if crate::convert::targets(&p).is_empty() {
-                                self.notice = t("Ese tipo de archivo no se puede convertir").into();
-                            } else {
-                                self.extra.convert = Some(p);
-                            }
+                            self.open_tools(p);
                         }
                     }
                     if ui.button(t("Abrir un .torrent")).clicked() {

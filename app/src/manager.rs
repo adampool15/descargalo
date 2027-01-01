@@ -234,6 +234,8 @@ impl Manager {
             "text" if !req.text.is_empty() => {}
             // Abre conexiones con desconocidos: solo lo decide la persona.
             "torrent" if crate::torrent::is_torrent(&req.url) && !req.agent && !req.public_only => {}
+            // Descarga muchas imágenes de un sitio: tampoco la piden agentes ni la vigilancia.
+            "gallery" if !req.agent && !req.public_only && (req.url.starts_with("http://") || req.url.starts_with("https://")) => {}
             "direct" | "video" | "audio" | "transcript" if req.url.starts_with("http://") || req.url.starts_with("https://") => {}
             _ => return Err("Solicitud no válida".into()),
         }
@@ -261,13 +263,14 @@ impl Manager {
         Ok(self.enqueue(req, true))
     }
 
-    /// Convertir solo se pide desde la ventana: ningún origen externo pasa rutas del equipo.
-    pub fn add_convert(self: &Arc<Self>, path: &std::path::Path, format: &str) -> Result<u64, String> {
-        if !path.is_file() || !crate::convert::targets(path).contains(&format) {
+    /// Convertir, recortar o comprimir solo se pide desde la ventana: ningún origen externo pasa rutas del equipo.
+    pub fn add_tool(self: &Arc<Self>, path: &std::path::Path, format: &str, start: &str, end: &str) -> Result<u64, String> {
+        util::section(start, end)?;
+        if !path.is_file() || !crate::convert::allowed(path, format) {
             return Err("No se puede convertir ese archivo a ese formato".into());
         }
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        Ok(self.enqueue(Request { kind: "convert".into(), url: path.display().to_string(), quality: format.into(), title: format!("{name} a {}", crate::convert::label(format)), ..Default::default() }, false))
+        Ok(self.enqueue(Request { kind: "convert".into(), url: path.display().to_string(), quality: format.into(), start: start.into(), end: end.into(), title: format!("{name} · {}", crate::convert::label(format)), ..Default::default() }, false))
     }
 
     pub fn take_id(&self) -> u64 {
@@ -396,6 +399,7 @@ impl Manager {
             match job.req.kind.as_str() {
                 "video" => dir = dir.join("Videos"),
                 "audio" => dir = dir.join("Audio"),
+                "gallery" => dir = dir.join("Imagenes"),
                 "text" | "transcript" => dir = dir.join("Documentos"),
                 _ => {}
             }
@@ -408,6 +412,7 @@ impl Manager {
                 "text" => save_text(&job, &dir),
             "torrent" => crate::torrent::download(&job, &dir, generation),
                 "convert" => crate::convert::run(&job, generation),
+                "gallery" => crate::gallery::download(&job, &dir, generation),
                 _ => ytdlp::download(&job, &dir, generation),
             }))
             .unwrap_or_else(|_| Err("Error interno".into()));
@@ -814,7 +819,7 @@ mod tests {
         let m = Manager::new();
         *m.start_at.lock().unwrap() = Some(chrono::Local::now() + chrono::Duration::hours(1));
         assert!(m.add(Request { kind: "convert".into(), url: dir.join("a.wav").display().to_string(), quality: "mp3".into(), ..Default::default() }).is_err());
-        let id = m.add_convert(&dir.join("a.wav"), "mp3").unwrap();
+        let id = m.add_tool(&dir.join("a.wav"), "mp3", "", "").unwrap();
         assert!(!m.status()["jobs"].as_array().unwrap().iter().any(|j| j["id"] == id), "la extensión no ve conversiones");
         let job = m.jobs.lock().unwrap().iter().find(|j| j.id == id).cloned().unwrap();
         m.pause_all();

@@ -32,6 +32,22 @@ fn agent() -> ureq::Agent {
         .build()
 }
 
+/// Lee una dirección pública y fija (modelos), siguiendo redirecciones y respetando el proxy.
+pub fn get_public(url: &str) -> Result<Box<dyn Read + Send + Sync>, String> {
+    let mut url = Url::parse(url).map_err(|e| e.to_string())?;
+    for _ in 0..8 {
+        let response = agent().get(url.as_str()).call().map_err(|e| e.to_string())?;
+        if !(300..400).contains(&response.status()) {
+            return Ok(response.into_reader());
+        }
+        url = url.join(response.header("location").ok_or("Redirección sin destino")?).map_err(|e| e.to_string())?;
+        if url.scheme() != "https" {
+            return Err("Redirección no segura".into());
+        }
+    }
+    Err("Demasiadas redirecciones".into())
+}
+
 /// ¿Corresponde esta cookie a este destino? Dominio, ruta (RFC 6265), transporte y vigencia.
 pub fn cookie_applies(c: &crate::job::Cookie, url: &Url) -> bool {
     let host = url.host_str().unwrap_or("");

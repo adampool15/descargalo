@@ -35,7 +35,7 @@ impl Default for Options {
 
 impl Options {
     pub fn apply(&self, req: &mut Request) {
-        if req.kind == "direct" {
+        if req.kind == "direct" || req.kind == "gallery" {
             return;
         }
         if self.subs || req.kind == "transcript" {

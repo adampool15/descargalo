@@ -1,5 +1,8 @@
 // Textos en inglés. La clave es el texto en español: si falta una traducción, la prueba i18n falla.
 const EN = {
+  "Debajo del video, a la izquierda": "Below the video, left", "Debajo del video, al centro": "Below the video, centre", "Debajo del video, a la derecha": "Below the video, right", "Al costado del video": "Beside the video",
+  "Casi invisible hasta pasar el ratón": "Almost invisible until hovered", "Texto del botón": "Button text", "Personalizar el botón de video": "Customise the video button",
+  "Bajar galería de imágenes": "Download image gallery", "Necesita la aplicación y el extra gallery-dl": "Needs the app and the gallery-dl extra",
   "Video + subtítulos + transcripción": "Video + subtitles + transcript",
   "Página en un solo HTML": "Single-file HTML page",
   "Página en Markdown": "Page as Markdown",

@@ -9,7 +9,7 @@
 Aplicación en Rust para Windows y macOS, con extensión para Brave y Chrome.
 Sin anuncios, sin cuentas y sin telemetría.
 
-![Versión](https://img.shields.io/badge/versión-1.11.0-4f46e5)
+![Versión](https://img.shields.io/badge/versión-1.12.0-4f46e5)
 ![Plataforma](https://img.shields.io/badge/Windows%2010%2F11-·%20macOS%2011%2B-0ea5e9)
 [![Compilación](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml/badge.svg)](https://github.com/adampool15/descargalo/actions/workflows/compilar.yml)
 ![Rust](https://img.shields.io/badge/Rust-egui-dea584)
@@ -55,6 +55,13 @@ Las capturas usan archivos y páginas de demostración.
 - **Hilos vigilados:** baja lo nuevo de un foro o una página.
 - **Conversión** de video, audio e imagen.
 - **Control desde el teléfono** y **icono en la bandeja**.
+
+## Novedades de la 1.12
+
+- **Editar**: recortar, comprimir, ZIP, reparar, convertir y transcribir cualquier archivo ya descargado (o uno tuyo, desde Herramientas).
+- **Whisper** para videos sin subtítulos, en tu equipo. El modelo se descarga solo si lo pides (Ajustes → Descargas → Extras opcionales).
+- **Galerías de imágenes** con [gallery-dl](https://github.com/mikf/gallery-dl) como extra opcional.
+- **Botón a tu gusto**: encima, debajo o al costado del video, casi invisible, con tu texto y color.
 
 ## Novedades de la 1.10
 

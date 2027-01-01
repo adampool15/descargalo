@@ -255,12 +255,13 @@ impl App {
                                     });
                                 }
                             }
-                            if let Some(p) = path.as_ref().filter(|p| state == DONE && p.is_file() && !crate::convert::targets(p).is_empty()) {
-                                if ui.button(t("Convertir")).clicked() {
-                                    self.extra.convert = Some(p.clone());
+                            if let Some(p) = path.as_ref().filter(|p| state == DONE && p.is_file()) {
+                                if ui.button(t("Editar")).on_hover_text(t("Recortar, comprimir, convertir, reparar o transcribir")).clicked() {
+                                    self.open_tools(p.clone());
                                 }
                             }
-                            if state == DONE {
+                            // Una galería es una carpeta: lo privado solo mueve archivos.
+                            if state == DONE && job.req.kind != "gallery" {
                                 let private = job.private.load(Ordering::SeqCst);
                                 if ui.button(t(if private { "Sacar de privadas" } else { "Hacer privada" })).clicked() {
                                     if let Err(e) = self.manager.set_private(job, !private) {

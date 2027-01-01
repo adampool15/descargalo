@@ -390,6 +390,8 @@ async function init() {
   $("some").onclick = () => batch(shown(true));
   $("all").onclick = () => batch(shown(false));
   $("playlist").onclick = showPlaylist;
+  $("gallery").onclick = () => send({ kind: "gallery", url: tab.url });
+  $("customize").onclick = () => chrome.runtime.openOptionsPage();
   $("linksGo").onclick = () => {
     const [kind, quality] = $("linksFormat").value.split(":");
     const urls = [];

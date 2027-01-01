@@ -2,6 +2,14 @@
 
 Numeración: 1.X.0 para entregas con funciones nuevas y 1.X.Y para correcciones pequeñas.
 
+## 1.12.0
+
+- **Editar cualquier archivo**: recortar video o audio, comprimir (video, audio e imagen en tres niveles), comprimir en ZIP, reparar un video que no deja adelantar, convertir y cambiar proporción, en una sola ventana. El original no se toca.
+- **Transcribir videos sin subtítulos** con Whisper, en tu equipo. Usa el FFmpeg que ya tienes; solo se descarga el modelo de voz, si lo pides (148 o 488 MB).
+- **Galerías de imágenes** con gallery-dl, un extra opcional.
+- Botón sobre los videos: debajo o al costado del video, casi invisible, con tu propio texto y colores rápidos.
+- El instalador no incluye ningún componente nuevo pesado.
+
 ## 1.11.0
 
 - **Video + subtítulos + transcripción** en una sola descarga, desde la aplicación, la extensión, el botón sobre el video y los agentes.

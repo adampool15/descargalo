@@ -2,7 +2,7 @@
 (() => {
   let host, shadow, button, menu, video, hideTimer, progressTimer, jobId;
   const opts = { subs: false, private: false, start: "", end: "" };
-  const prefs = { trimStyle: "both", button: true, buttonPosition: "tl", buttonSize: "normal", buttonStyle: "solid", buttonColor: "#2563eb", buttonAlways: false, buttonClick: "menu", blockedSites: [] };
+  const prefs = { trimStyle: "both", button: true, buttonPosition: "tl", buttonSize: "normal", buttonStyle: "solid", buttonColor: "#2563eb", buttonText: "", buttonAlways: false, buttonClick: "menu", blockedSites: [] };
   // Dentro de un reproductor incrustado cuenta el sitio que se está visitando, no el del reproductor.
   const site = (() => {
     const top = location.ancestorOrigins?.length ? location.ancestorOrigins[location.ancestorOrigins.length - 1] : location.origin;
@@ -15,16 +15,29 @@
     for (const k in c) if (k in prefs && c[k].newValue !== undefined) { prefs[k] = c[k].newValue; changed = true; }
     if (changed) refreshAll();
   });
-  const label = () => (prefs.buttonStyle === "icon" || prefs.buttonSize === "mini" ? "⤓" : prefs.buttonClick === "menu" ? "Descargar  ▾" : t("Descargar"));
+  const label = () => {
+    if (prefs.buttonStyle === "icon" || prefs.buttonSize === "mini") return "⤓";
+    const text = String(prefs.buttonText || "").trim().slice(0, 20) || t("Descargar");
+    return prefs.buttonClick === "menu" ? `${text}  ▾` : text;
+  };
+  // Fuera del video: "x" es debajo (izquierda, centro o derecha) y "sd" al costado.
+  const outside = () => prefs.buttonPosition[0] === "x" || prefs.buttonPosition === "sd";
+  const anchoredRight = () => prefs.buttonPosition === "tr" || prefs.buttonPosition === "br" || prefs.buttonPosition === "xr";
+  const centered = () => prefs.buttonPosition === "tc" || prefs.buttonPosition === "xc";
+  // Sobre un color claro el texto va oscuro para que se lea.
+  const ink = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    return r * 0.299 + g * 0.587 + b * 0.114 > 160 ? "#0b1120" : "#f1f5f9";
+  };
 
   function paint() {
     if (!host) return;
-    const up = prefs.buttonPosition[0] === "b";
-    const right = prefs.buttonPosition[1] === "r";
     const root = host.shadowRoot || shadow;
-    root.querySelector(".wrap").className = `wrap ${up ? "up" : ""} ${right ? "right" : ""} ${prefs.buttonPosition[1] === "c" ? "center" : ""}`;
+    root.querySelector(".wrap").className = `wrap ${anchoredRight() ? "right" : ""} ${centered() ? "center" : ""}`;
     button.className = `main ${prefs.buttonStyle} ${prefs.buttonSize}`;
-    button.style.setProperty("--accent", /^#[0-9a-f]{6}$/i.test(prefs.buttonColor) ? prefs.buttonColor : "#2563eb");
+    const color = /^#[0-9a-f]{6}$/i.test(prefs.buttonColor) ? prefs.buttonColor : "#2563eb";
+    button.style.setProperty("--accent", color);
+    button.style.setProperty("--ink", ink(color));
     button.title = prefs.buttonClick === "menu" ? "Descargar con Descárgalo" : t("Descargar con Descárgalo (clic derecho: más opciones)");
     button.setAttribute("aria-label", t("Descargar con Descárgalo"));
   }
@@ -79,9 +92,13 @@
       .wrap.right { align-items: flex-end; }
       .wrap.center { align-items: center; }
       .wrap.up { flex-direction: column-reverse; }
-      .main { --accent: #2563eb; background: var(--accent); border-radius: 8px; padding: 9px 14px; box-shadow: 0 4px 14px #0008; white-space: nowrap; }
+      .main { --accent: #2563eb; color: var(--ink, #f1f5f9); background: var(--accent); border-radius: 8px; padding: 9px 14px; box-shadow: 0 4px 14px #0008; white-space: nowrap; }
       .main.minimal { background: #0b1120b8; border: 1px solid var(--accent); box-shadow: none; }
       .main.minimal:hover { background: var(--accent); }
+      .main.minimal { color: #f1f5f9; }
+      .main.minimal:hover { color: var(--ink, #f1f5f9); }
+      .main.ghost { background: #0b1120; color: #f1f5f9; opacity: .35; box-shadow: none; }
+      .main.ghost:hover, .main.ghost:focus-visible { opacity: 1; background: var(--accent); color: var(--ink, #f1f5f9); }
       .main.icon { border-radius: 50%; min-width: 34px; height: 34px; padding: 0 9px; font-size: 16px; }
       .main.small { padding: 5px 9px; font-size: 11px; border-radius: 6px; }
       .main.icon.small { min-width: 28px; height: 28px; padding: 0 6px; font-size: 13px; border-radius: 50%; }
@@ -118,12 +135,15 @@
     wrap.className = "wrap";
     wrap.append(button, menu);
     root.append(style, wrap);
+    // Fuera del video, mientras el ratón está encima del botón no se esconde.
+    host.addEventListener("mouseenter", () => clearTimeout(hideTimer));
+    host.addEventListener("mouseleave", () => { if (!prefs.buttonAlways) scheduleHide(); });
     shadow = root;
     paint();
   }
 
   const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
-  const closeMenu = () => { menu.hidden = true; scheduleHide(); };
+  const closeMenu = () => { menu.hidden = true; paint(); place(); scheduleHide(); };
 
   function item(text, detail, kind, quality) {
     const b = document.createElement("button");
@@ -233,10 +253,7 @@
   async function openMenu() {
     clearTimeout(hideTimer);
     menu.hidden = false;
-    // El menú no puede salirse de la ventana, abra hacia arriba o hacia abajo.
-    const r = button.getBoundingClientRect();
-    const room = prefs.buttonPosition[0] === "b" ? r.top : innerHeight - r.bottom;
-    menu.style.maxHeight = Math.max(160, Math.min(420, room - 16)) + "px";
+    fit();
     const target = video;
     fill(undefined);
     const info = await ask({ type: "overlay-info" });
@@ -297,15 +314,49 @@
     const parent = document.fullscreenElement || document.documentElement;
     if (host.parentNode !== parent) parent.append(host);
     const [v, h] = prefs.buttonPosition;
+    const width = document.documentElement.clientWidth;
     const left = Math.max(0, r.left), right = Math.min(innerWidth, r.right);
     const top = Math.max(0, r.top), bottom = Math.min(innerHeight, r.bottom);
+    const tall = button.offsetHeight || 36, wide = button.offsetWidth || 120;
     Object.assign(host.style, { left: "auto", right: "auto", top: "auto", bottom: "auto", transform: "" });
-    if (h === "l") host.style.left = left + 10 + "px";
-    else if (h === "r") host.style.right = Math.max(0, document.documentElement.clientWidth - right) + 10 + "px";
-    else { host.style.left = (left + right) / 2 + "px"; host.style.transform = "translateX(-50%)"; }
-    // Abajo se deja libre la barra de controles del reproductor.
-    if (v === "b") host.style.bottom = Math.max(0, innerHeight - bottom) + 56 + "px";
-    else host.style.top = top + 10 + "px";
+    const across = () => {
+      if (anchoredRight()) host.style.right = Math.max(0, width - right) + (outside() ? 0 : 10) + "px";
+      else if (centered()) { host.style.left = (left + right) / 2 + "px"; host.style.transform = "translateX(-50%)"; }
+      else host.style.left = left + (outside() ? 0 : 10) + "px";
+    };
+    // Al costado: a la derecha del video si hay sitio, si no a la izquierda, y si no debajo.
+    const side = prefs.buttonPosition === "sd" && (r.right + wide + 8 <= width ? r.right + 8 : r.left - wide - 8 >= 0 ? r.left - wide - 8 : null);
+    if (typeof side === "number") {
+      host.style.left = side + "px";
+      host.style.top = top + "px";
+    } else if (outside() && r.bottom + tall + 6 <= innerHeight) {
+      across();
+      host.style.top = r.bottom + 6 + "px";
+    } else if (outside() || v === "b") {
+      // Sin sitio fuera (pantalla completa, video al borde) va dentro, sobre la barra de controles.
+      across();
+      host.style.bottom = Math.max(0, innerHeight - bottom) + 56 + "px";
+    } else {
+      across();
+      host.style.top = top + 10 + "px";
+    }
+    if (!menu.hidden) fit();
+  }
+
+  // El menú no puede salirse de la ventana: abre hacia donde haya sitio.
+  function fit() {
+    const wrap = shadow.querySelector(".wrap");
+    const r = button.getBoundingClientRect();
+    const below = innerHeight - r.bottom;
+    const up = below < 280 && r.top > below;
+    wrap.classList.toggle("up", up);
+    if (up) Object.assign(host.style, { top: "auto", bottom: innerHeight - r.bottom + "px" });
+    else Object.assign(host.style, { bottom: "auto", top: r.top + "px" });
+    if (!anchoredRight() && !centered() && r.left + 270 > innerWidth) {
+      wrap.classList.add("right");
+      Object.assign(host.style, { left: "auto", right: Math.max(0, document.documentElement.clientWidth - r.right) + "px" });
+    }
+    menu.style.maxHeight = Math.max(160, Math.min(420, (up ? r.top : below) - 16)) + "px";
   }
 
   function show(v) {
@@ -313,8 +364,9 @@
     if (v !== video) opts.start = opts.end = "";
     if (v !== video || host.style.display === "none") button.textContent = label();
     video = v;
-    place();
+    // Primero visible: así se puede medir el botón para colocarlo fuera del video.
     host.style.display = "block";
+    place();
     if (!prefs.buttonAlways) scheduleHide();
   }
 
